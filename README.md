@@ -90,7 +90,45 @@ Code layout (`comic_import/`): `grouping` (series detection), `parsing` (file na
 (automatic matching), `comicvine` and `gcd` (metadata sources), `pipeline` (convert, tag, file),
 `web/` (FastAPI + Jinja templates). The visual design is described in [`DESIGN.md`](DESIGN.md).
 
+## Credits
+
+ComicImporter stands on the work of these projects. Thank you to their authors and contributors.
+
+**Metadata sources**
+
+- [Comic Vine](https://comicvine.gamespot.com/) — comic metadata and covers, through its
+  [API](https://comicvine.gamespot.com/api/) (free key, subject to its terms of use).
+- [Grand Comics Database](https://www.comics.org/) — volunteer-built database used for French
+  editions. Its data is licensed under
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); every file tagged from it says so in
+  `ComicInfo.xml` (`Notes`) and links back to the GCD issue page (`Web`).
+
+**Tools in the Docker image**
+
+- [ComicTagger](https://github.com/comictagger/comictagger) (Apache-2.0) — writes `ComicInfo.xml` from Comic Vine.
+- [7-Zip](https://www.7-zip.org/) (`7zz`, LGPL-2.1 with the unRAR restriction) — opens RAR and 7z archives.
+- [Poppler](https://poppler.freedesktop.org/) (`pdftoppm`, GPL) — renders the first page of PDF comics.
+
+**Libraries**
+
+- [FastAPI](https://fastapi.tiangolo.com/) (MIT), [Uvicorn](https://www.uvicorn.org/) (BSD-3-Clause),
+  [Jinja](https://jinja.palletsprojects.com/) (BSD-3-Clause),
+  [python-multipart](https://github.com/Kludex/python-multipart) (Apache-2.0) — web app.
+- [HTTPX](https://www.python-httpx.org/) (BSD-3-Clause) — Comic Vine and Kavita API calls.
+- [Pillow](https://python-pillow.github.io/) (MIT-CMU) — cover thumbnails.
+- [pytest](https://pytest.org/) (MIT) and [img2pdf](https://gitlab.mister-muffin.de/josch/img2pdf) (LGPL-3.0) — tests only.
+
+**Fonts** (SIL Open Font License 1.1, see `comic_import/web/static/fonts/LICENSE.txt`)
+
+- [Archivo and Archivo Narrow](https://github.com/Omnibus-Type/Archivo) — Omnibus-Type.
+- [Permanent Marker](https://fonts.google.com/specimen/Permanent+Marker) — Font Diner.
+
+**Made for**
+
+- [Kavita](https://www.kavitareader.com/) (GPL-3.0), the reading server ComicImporter feeds and rescans.
+- The interface design was worked out with the [Impeccable](https://impeccable.style/) design plugin
+  (its settings are in `.impeccable/`).
+
 ## License
 
-[MIT](LICENSE). The bundled fonts (Archivo, Archivo Narrow, Permanent Marker) are under the
-SIL Open Font License, see `comic_import/web/static/fonts/LICENSE.txt`.
+[MIT](LICENSE). The bundled fonts keep their own license (SIL Open Font License 1.1).
