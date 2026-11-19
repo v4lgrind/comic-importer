@@ -1,0 +1,12 @@
+.venv/
+.tools/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+data/
+.env
+# état local du plugin de design impeccable (cache, captures avec les noms de fichiers des packs)
+.impeccable/config.local.json
+.impeccable/hook.cache.json
+.impeccable/questions/
+.impeccable/review/

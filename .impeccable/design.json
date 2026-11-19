@@ -1,0 +1,449 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-18T12:13:48+01:00",
+  "title": "Design System: comic-import",
+  "extensions": {
+    "colorMeta": {
+      "ink": {
+        "role": "primary",
+        "displayName": "Encre",
+        "canonical": "#141414",
+        "tonalRamp": [
+          "#050505",
+          "#0a0a0a",
+          "#0f0f0f",
+          "#141414",
+          "#4f4f4f",
+          "#8a8a8a",
+          "#b8b8b8",
+          "#dcdcdc"
+        ]
+      },
+      "board": {
+        "role": "neutral",
+        "displayName": "Carton",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#404040",
+          "#808080",
+          "#bfbfbf",
+          "#ffffff",
+          "#ffffff",
+          "#ffffff",
+          "#ffffff",
+          "#ffffff"
+        ]
+      },
+      "box": {
+        "role": "neutral",
+        "displayName": "Fond de boîte",
+        "canonical": "#e9ebe7",
+        "tonalRamp": [
+          "#3a3b3a",
+          "#747674",
+          "#afb0ad",
+          "#e9ebe7",
+          "#eef0ed",
+          "#f4f5f3",
+          "#f8f9f8",
+          "#fcfcfb"
+        ]
+      },
+      "divider": {
+        "role": "neutral",
+        "displayName": "Intercalaire",
+        "canonical": "#dcdfd9",
+        "tonalRamp": [
+          "#373836",
+          "#6e706c",
+          "#a5a7a3",
+          "#dcdfd9",
+          "#e5e7e2",
+          "#eeefec",
+          "#f4f5f4",
+          "#fafaf9"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Filet",
+        "canonical": "#d0d3cc",
+        "tonalRamp": [
+          "#343533",
+          "#686a66",
+          "#9c9e99",
+          "#d0d3cc",
+          "#dcded9",
+          "#e8e9e6",
+          "#f1f2f0",
+          "#f8f8f7"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Gris étiquette",
+        "canonical": "#565953",
+        "tonalRamp": [
+          "#161615",
+          "#2b2c2a",
+          "#40433e",
+          "#565953",
+          "#80827e",
+          "#aaaca9",
+          "#cccdcb",
+          "#e6e6e5"
+        ]
+      },
+      "dot-ready": {
+        "role": "tertiary",
+        "displayName": "Pastille verte",
+        "canonical": "#2e9e4f",
+        "tonalRamp": [
+          "#0c2814",
+          "#174f28",
+          "#22763b",
+          "#2e9e4f",
+          "#62b67b",
+          "#96cea7",
+          "#c0e2ca",
+          "#e0f0e5"
+        ]
+      },
+      "dot-pick": {
+        "role": "tertiary",
+        "displayName": "Pastille jaune",
+        "canonical": "#e8b400",
+        "tonalRamp": [
+          "#3a2d00",
+          "#745a00",
+          "#ae8700",
+          "#e8b400",
+          "#eec740",
+          "#f4da80",
+          "#f8e8b2",
+          "#fcf4d9"
+        ]
+      },
+      "dot-error": {
+        "role": "tertiary",
+        "displayName": "Pastille rouge",
+        "canonical": "#d64534",
+        "tonalRamp": [
+          "#36110d",
+          "#6b221a",
+          "#a03427",
+          "#d64534",
+          "#e07467",
+          "#eaa29a",
+          "#f3c7c2",
+          "#f9e3e1"
+        ]
+      },
+      "dot-tags": {
+        "role": "tertiary",
+        "displayName": "Pastille grise",
+        "canonical": "#8d9089",
+        "tonalRamp": [
+          "#232422",
+          "#464844",
+          "#6a6c67",
+          "#8d9089",
+          "#aaaca6",
+          "#c6c8c4",
+          "#dddedc",
+          "#eeeeed"
+        ]
+      },
+      "ok": {
+        "role": "tertiary",
+        "displayName": "Vert texte",
+        "canonical": "#1f7a3d",
+        "tonalRamp": [
+          "#081e0f",
+          "#103d1e",
+          "#175c2e",
+          "#1f7a3d",
+          "#579b6e",
+          "#8fbc9e",
+          "#bcd7c5",
+          "#ddebe2"
+        ]
+      },
+      "warn": {
+        "role": "tertiary",
+        "displayName": "Ambre texte",
+        "canonical": "#7f5a00",
+        "tonalRamp": [
+          "#201600",
+          "#402d00",
+          "#5f4400",
+          "#7f5a00",
+          "#9f8340",
+          "#bfac80",
+          "#d9ceb2",
+          "#ece6d9"
+        ]
+      },
+      "err": {
+        "role": "tertiary",
+        "displayName": "Rouge texte",
+        "canonical": "#b33224",
+        "tonalRamp": [
+          "#2d0c09",
+          "#5a1912",
+          "#86261b",
+          "#b33224",
+          "#c6655b",
+          "#d99892",
+          "#e8c2bd",
+          "#f4e0de"
+        ]
+      },
+      "focus": {
+        "role": "tertiary",
+        "displayName": "Bleu focus",
+        "canonical": "#2f6fdb",
+        "tonalRamp": [
+          "#0c1c37",
+          "#18386e",
+          "#2353a4",
+          "#2f6fdb",
+          "#6393e4",
+          "#97b7ed",
+          "#c1d4f4",
+          "#e0e9fa"
+        ]
+      },
+      "ink-night": {
+        "role": "primary",
+        "displayName": "Encre (nuit)",
+        "canonical": "#efefea",
+        "tonalRamp": [
+          "#3c3c3a",
+          "#787875",
+          "#b3b3b0",
+          "#efefea",
+          "#f3f3ef",
+          "#f7f7f4",
+          "#fafaf9",
+          "#fdfdfc"
+        ]
+      },
+      "board-night": {
+        "role": "neutral",
+        "displayName": "Carton (nuit)",
+        "canonical": "#181818",
+        "tonalRamp": [
+          "#060606",
+          "#0c0c0c",
+          "#121212",
+          "#181818",
+          "#525252",
+          "#8c8c8c",
+          "#bababa",
+          "#dcdcdc"
+        ]
+      },
+      "box-night": {
+        "role": "neutral",
+        "displayName": "Fond de boîte (nuit)",
+        "canonical": "#0c0c0c",
+        "tonalRamp": [
+          "#030303",
+          "#060606",
+          "#090909",
+          "#0c0c0c",
+          "#494949",
+          "#868686",
+          "#b6b6b6",
+          "#dbdbdb"
+        ]
+      },
+      "divider-night": {
+        "role": "neutral",
+        "displayName": "Intercalaire (nuit)",
+        "canonical": "#262626",
+        "tonalRamp": [
+          "#0a0a0a",
+          "#131313",
+          "#1c1c1c",
+          "#262626",
+          "#5c5c5c",
+          "#929292",
+          "#bebebe",
+          "#dedede"
+        ]
+      },
+      "line-night": {
+        "role": "neutral",
+        "displayName": "Filet (nuit)",
+        "canonical": "#2f2f2f",
+        "tonalRamp": [
+          "#0c0c0c",
+          "#181818",
+          "#232323",
+          "#2f2f2f",
+          "#636363",
+          "#979797",
+          "#c1c1c1",
+          "#e0e0e0"
+        ]
+      },
+      "muted-night": {
+        "role": "neutral",
+        "displayName": "Gris étiquette (nuit)",
+        "canonical": "#a6a8a2",
+        "tonalRamp": [
+          "#2a2a28",
+          "#535451",
+          "#7c7e7a",
+          "#a6a8a2",
+          "#bcbeb9",
+          "#d2d4d0",
+          "#e4e5e3",
+          "#f2f2f1"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Titre de page"
+      },
+      "title": {
+        "displayName": "Nom de série"
+      },
+      "body": {
+        "displayName": "Texte"
+      },
+      "label": {
+        "displayName": "Étiquette",
+        "purpose": "Compteurs d'intercalaire."
+      },
+      "divider-letter": {
+        "displayName": "Lettre d'intercalaire",
+        "purpose": "Index A–Z et intercalaires seulement."
+      }
+    },
+    "shadows": [
+      {
+        "name": "sticker-ring",
+        "value": "0 0 0 1px rgba(20,20,20,.35)",
+        "purpose": "Anneau des pastilles d'état ; seule « élévation » du système."
+      }
+    ],
+    "motion": [
+      {
+        "name": "press",
+        "value": "transform: translateY(1px)",
+        "purpose": "Appui sur un bouton ; aucune autre animation."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "column",
+        "value": "792px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Bouton principal",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "La seule action pleine de l'écran : Importer, Valider, Chercher sur Comic Vine.",
+      "html": "<button class=\"ds-btn\">Importer 16 tomes</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:10px 18px;border:1.5px solid #141414;border-radius:4px;background:#141414;color:#fff;font:700 1rem 'Archivo Narrow','Arial Narrow',sans-serif;cursor:pointer}.ds-btn:active{transform:translateY(1px)}.ds-btn:focus-visible{outline:3px solid #2f6fdb;outline-offset:2px}"
+    },
+    {
+      "name": "Bouton secondaire",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Changer, Choisir une édition, Retour, Regrouper.",
+      "html": "<button class=\"ds-btn2\">Changer</button>",
+      "css": ".ds-btn2{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:6px 14px;border:1.5px solid #141414;border-radius:4px;background:transparent;color:#141414;font:700 .95rem 'Archivo Narrow','Arial Narrow',sans-serif;cursor:pointer}.ds-btn2:hover{background:#dcdfd9}.ds-btn2:focus-visible{outline:3px solid #2f6fdb;outline-offset:2px}"
+    },
+    {
+      "name": "Index A–Z",
+      "kind": "nav",
+      "refersTo": "index-tab",
+      "description": "Onglets d'intercalaire au marqueur ; l'onglet de la section visible passe en encre.",
+      "html": "<nav class=\"ds-index\"><a class=\"ds-tab on\" href=\"#\">C</a><a class=\"ds-tab\" href=\"#\">E</a><a class=\"ds-tab\" href=\"#\">H</a><a class=\"ds-tab\" href=\"#\">P</a></nav>",
+      "css": ".ds-index{display:flex;gap:4px;padding-top:8px;border-bottom:2px solid #141414}.ds-tab{min-width:40px;height:38px;display:flex;align-items:center;justify-content:center;font:400 1.25rem 'Permanent Marker',sans-serif;text-decoration:none;color:#141414;background:#dcdfd9;border:1px solid #d0d3cc;border-bottom:none;border-radius:4px 4px 0 0}.ds-tab.on{background:#141414;color:#fff;border-color:#141414}.ds-tab:focus-visible{outline:3px solid #2f6fdb;outline-offset:2px}"
+    },
+    {
+      "name": "Intercalaire de section",
+      "kind": "custom",
+      "refersTo": "divider",
+      "description": "En-tête collant d'une lettre : lettre au marqueur, compteur en étiquette.",
+      "html": "<h2 class=\"ds-div\"><span class=\"l\">C</span><span class=\"c\">3 séries</span></h2>",
+      "css": ".ds-div{display:flex;align-items:baseline;gap:12px;margin:0;padding:2px 14px;background:#dcdfd9;border-bottom:1px solid #d0d3cc}.ds-div .l{font:400 1.7rem/1.2 'Permanent Marker',sans-serif}.ds-div .c{font:600 .8rem 'Archivo Narrow',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#565953}"
+    },
+    {
+      "name": "Pastilles d'état",
+      "kind": "chip",
+      "description": "Prête, à choisir, erreur, tags du fichier : la couleur d'état ne vit que là.",
+      "html": "<p class=\"ds-legend\"><span><i class=\"ds-dot r\"></i>prête</span><span><i class=\"ds-dot p\"></i>à choisir</span><span><i class=\"ds-dot e\"></i>erreur</span><span><i class=\"ds-dot t\"></i>tags du fichier</span></p>",
+      "css": ".ds-legend{display:flex;flex-wrap:wrap;gap:6px 16px;font:500 .95rem 'Archivo Narrow',sans-serif;color:#565953}.ds-legend span{display:inline-flex;align-items:center;gap:6px}.ds-dot{width:14px;height:14px;border-radius:50%;box-shadow:0 0 0 1px rgba(20,20,20,.35)}.ds-dot.r{background:#2e9e4f}.ds-dot.p{background:#e8b400}.ds-dot.e{background:#d64534}.ds-dot.t{background:#8d9089}"
+    },
+    {
+      "name": "Ligne de comic",
+      "kind": "card",
+      "description": "Pastille, ton fichier et Comic Vine à taille égale, informations, action secondaire.",
+      "html": "<div class=\"ds-match\"><i class=\"ds-mdot\"></i><figure><div class=\"cv\"></div><figcaption>Ton fichier</figcaption></figure><figure><div class=\"cv\"></div><figcaption>Comic Vine<br>T01</figcaption></figure><div class=\"i\"><b>Penguin – Pain and Prejudice</b><span>Penguin: Pain &amp; Prejudice (2011)</span><span>5 tomes</span></div></div>",
+      "css": ".ds-match{display:grid;grid-template-columns:14px 68px 68px 1fr;gap:12px;padding:12px 14px;background:#fff;border:1px solid #d0d3cc}.ds-mdot{margin-top:4px;width:14px;height:14px;border-radius:50%;background:#2e9e4f;box-shadow:0 0 0 1px rgba(20,20,20,.35)}.ds-match figure{margin:0}.ds-match .cv{aspect-ratio:2/3;background:#dcdfd9;border-radius:2px}.ds-match figcaption{margin-top:4px;font:500 .8rem/1.25 'Archivo Narrow',sans-serif;color:#565953}.ds-match .i{display:flex;flex-direction:column;gap:2px;font:16px/1.45 Archivo,sans-serif;color:#565953}.ds-match .i b{font:700 1.05rem 'Archivo Narrow',sans-serif;color:#141414}"
+    },
+    {
+      "name": "Champ",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Champ de recherche ou de saisie.",
+      "html": "<input class=\"ds-input\" type=\"search\" placeholder=\"Nom de la série\">",
+      "css": ".ds-input{width:100%;min-height:48px;padding:10px 12px;font:16px Archivo,sans-serif;border:1.5px solid #d0d3cc;border-radius:4px;background:#fff;color:#141414}.ds-input:focus-visible{border-color:#141414;outline:3px solid #2f6fdb;outline-offset:2px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "La long box",
+    "overview": "L'écran est le carton où l'on range ses comics. Chaque série est rangée derrière un intercalaire à sa\nlettre ; l'index A–Z en onglets est la navigation ; l'état de chaque série se lit en pastilles\nautocollantes, comme les prix des bacs d'occasion. C'est un outil de travail (mode Operate) : le monde\nne prête que la typographie, la palette, la densité et un geste signature, jamais l'organisation des\nécrans ni des contrôles, qui restent des composants web standard.\n\nLe jour, un carton blanc froid sur un fond gris-vert pâle ; le soir, une long box noire en plastique.\nEncre noire, filets nets, coins presque droits. Les pochettes (ton fichier à gauche, Comic Vine à droite,\ntoujours à taille égale) sont la seule couleur riche de l'écran ; tout le reste se tient en retrait.",
+    "keyCharacteristics": [
+      "Index A–Z collant, en onglets écrits au marqueur ; l'onglet de la lettre visible s'allume au défilement.",
+      "En-têtes d'intercalaire collants sous l'index, lettre au marqueur et compteur en étiquette.",
+      "Quatre pastilles d'état, et seulement quatre : prête, à choisir, erreur, tags du fichier.",
+      "Un seul bouton plein encre par écran : l'action principale.",
+      "Aucune ombre décorative, aucun dégradé."
+    ],
+    "rules": [
+      {
+        "name": "The Sticker Rule",
+        "body": "La couleur d'état vit sur une pastille, jamais sur un fond de bloc, une bordure latérale ou un bouton.",
+        "section": "colors"
+      },
+      {
+        "name": "The Cold Board Rule",
+        "body": "Le carton est blanc froid ou noir ; jamais beige, crème ou papier chaud.",
+        "section": "colors"
+      },
+      {
+        "name": "The Marker Rule",
+        "body": "Le marqueur n'écrit que des lettres d'index. Jamais un titre, un bouton ou une phrase.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Box Rule",
+        "body": "Aucune box-shadow décorative ; un objet se distingue par son ton et son filet.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "ranger toute liste de séries derrière des intercalaires par lettre, avec l'index A–Z.",
+      "montrer ton fichier et Comic Vine côte à côte, à taille égale, légendés.",
+      "exprimer l'état par une pastille de la palette d'état, avec un texte qui dit la même chose.",
+      "garder un seul bouton plein encre par écran."
+    ],
+    "donts": [
+      "utiliser le marqueur ailleurs que sur les lettres d'index.",
+      "colorer des fonds de blocs ou des bordures latérales avec les couleurs d'état.",
+      "ajouter ombres, dégradés ou animations décoratives (l'utilisateur ne veut rien de « gadget »).",
+      "passer au beige ou au crème : le carton est froid."
+    ]
+  }
+}

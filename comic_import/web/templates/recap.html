@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "_index.html" import anchor with context %}
+{% block body %}
+<h1>Vérifier avant l'import</h1>
+<p class="legend"><span><i class="dot ready"></i>prête</span><span><i class="dot tags"></i>identifiée par les tags du fichier</span>
+  {% if review %}<span><i class="dot pick"></i>à choisir</span>{% endif %}</p>
+{% if review %}
+<section class="panel">
+  <h2 style="margin:0 0 4px;display:flex;align-items:center;gap:8px"><i class="dot pick"></i>{{ review|length }} série{{ 's' if review|length > 1 }} à choisir à la main</h2>
+  <p class="muted" style="margin:0 0 4px">{{ 'La GCD' if state.batch.gcd else 'Comic Vine' }} n'a pas trouvé de correspondance sûre. Pas importée{{ 's' if review|length > 1 }}
+    tant que tu ne {{ 'les as' if review|length > 1 else "l'as" }} pas choisie{{ 's' if review|length > 1 }}.</p>
+  <ul class="slot" style="margin:0;border:0">{% for k, g in review %}
+    <li class="row" style="padding-inline:0"><span class="name">{{ g.label }}</span><span class="count">{{ g.files|length }} fichier{{ 's' if g.files|length > 1 }}</span>
+      <a class="btn small" href="/review/{{ k }}">Choisir</a></li>{% endfor %}</ul>
+</section>
+{% endif %}
+<p style="margin:0 0 12px"><b>{{ rows|length }} série{{ 's' if rows|length > 1 }} prête{{ 's' if rows|length > 1 }}, {{ total }} tome{{ 's' if total > 1 }}</b>
+  <span class="muted">— dont {{ kept }} identifié{{ 's' if kept > 1 }} par leurs tags.</span></p>
+{% if sections %}{% include "_index.html" %}{% endif %}
+{% for letter, items in sections %}
+<section class="section" id="{{ anchor(letter) }}">
+  <h2 class="divider"><span class="letter">{{ letter }}</span><span class="count">{{ items|length }} série{{ 's' if items|length > 1 }}</span></h2>
+  <ul class="slot">{% for k, name, edition, n, cover, number in items %}
+    <li class="match">
+      <i class="dot {{ 'tags' if 'tags' in edition else 'ready' }}" title="{{ 'identifiée par les tags du fichier' if 'tags' in edition else 'prête' }}"></i>
+      <figure><img class="cover" src="{{ file_cover(k, state.batch.groups[k], 0) }}" alt="Pochette de ton fichier" loading="lazy">
+        <figcaption>Ton fichier</figcaption></figure>
+      <figure>{% if cover %}<img class="cover" src="/cover/cv?url={{ cover|urlencode }}" alt="Couverture Comic Vine" loading="lazy">
+        {% else %}<div class="cover nocv">{{ 'dans les tags' if 'tags' in edition else ('pas de couverture' if edition.endswith('· GCD') else 'aucune') }}</div>{% endif %}
+        <figcaption>{{ 'GCD' if edition.endswith('· GCD') else 'Comic Vine' }}{% if cover and number is not none %}<br>T{{ '%02d'|format(number) }}{% elif cover %}<br>édition{% endif %}</figcaption></figure>
+      <div class="info">
+        <b>{{ name }}</b>
+        <span class="muted">{{ edition }}</span>
+        <span class="count">{{ n }} tome{{ 's' if n > 1 }}</span>
+        <a class="btn secondary small" href="/review/{{ k }}">Changer</a>
+      </div>
+    </li>{% endfor %}</ul>
+</section>
+{% endfor %}
+{% if skipped %}<p class="muted">Pas importée{{ 's' if skipped|length > 1 }} (ton choix) : {% for k, g in skipped %}<a href="/review/{{ k }}">{{ g.label }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+<form method="post" action="/import" class="actions sticky">
+  <a class="btn secondary" href="/series">Retour</a>
+  <button {% if not total %}disabled{% endif %}>Importer {{ total }} tome{{ 's' if total > 1 }}</button>
+</form>
+{% endblock %}

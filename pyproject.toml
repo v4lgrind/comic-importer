@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "comic-import"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["httpx", "pillow"]
+
+[project.optional-dependencies]
+web = ["fastapi==0.163.2", "uvicorn==0.54.0", "jinja2==3.1.6", "python-multipart==0.0.34"]
+dev = ["pytest", "pillow", "img2pdf"]
+
+[project.scripts]
+comic-import-web = "comic_import.web.server:main"
+
+[tool.setuptools]
+packages = ["comic_import", "comic_import.web"]
+
+[tool.setuptools.package-data]
+"comic_import.web" = ["templates/*.html", "static/fonts/*"]
+
+[tool.pytest.ini_options]
+markers = ["network: needs ComicTagger and Comic Vine"]
+# le test « network » appelle vraiment Comic Vine (quota partagé) : à lancer exprès avec -m network
+addopts = "-m 'not network'"

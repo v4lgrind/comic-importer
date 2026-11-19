@@ -1,0 +1,10 @@
+{% set t = state.task %}
+<h1>{{ t.title }}{% if not t.finished %}…{% endif %}</h1>
+<div class="panel">
+  {% if t.total %}<progress value="{{ t.done }}" max="{{ t.total }}"></progress>
+  <p class="count" style="margin:6px 0 10px">{{ t.done }} / {{ t.total }} · {{ t.percent }} %</p>{% endif %}
+  {% if t.error %}<p class="err" style="display:flex;gap:8px;align-items:center"><i class="dot error"></i>Erreur : {{ t.error }}</p>{% endif %}
+  {% if not t.finished %}<p class="muted" style="margin:0 0 10px">Tu peux fermer cette page : la tâche continue sur le serveur.</p>{% endif %}
+  <pre class="log">{% for line in t.log|reverse %}{{ line }}
+{% endfor %}</pre>
+</div>

@@ -1,0 +1,20 @@
+# Generic example: copy .env.example to .env, fill it in, then `docker compose up -d --build`.
+services:
+  comic-import:
+    build: .
+    image: comic-import-web:local
+    restart: unless-stopped
+    user: "1000:1000"            # must be able to write to the library and ./data
+    environment:
+      COMICVINE_API_KEY: ${COMICVINE_API_KEY:?set COMICVINE_API_KEY in .env}
+      COMIC_IMPORT_SOURCES: /sources
+      COMIC_IMPORT_LIBRARY: /library
+      KAVITA_URL: ${KAVITA_URL:-}
+      KAVITA_API_KEY: ${KAVITA_API_KEY:-}
+      KAVITA_LIBRARY_ID: ${KAVITA_LIBRARY_ID:-}
+    volumes:
+      - ./data:/data                                  # import journal, caches, GCD dump (data/gcd/)
+      - ${SOURCES_DIR:?set SOURCES_DIR in .env}:/sources:ro
+      - ${LIBRARY_DIR:?set LIBRARY_DIR in .env}:/library
+    ports:
+      - "${BIND:-127.0.0.1:8095}:8095"                # no authentication: never expose it to the Internet

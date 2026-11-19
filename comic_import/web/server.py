@@ -1,0 +1,389 @@
+"""Interface web de comic-import (réseau local / VPN uniquement, pas d'authentification).
+
+Un seul utilisateur à la fois : l'état (dossier ouvert, séries, lot, tâche en cours) vit en mémoire.
+Les tâches longues (analyse, préparation, import) tournent dans un thread ; les pages se rechargent
+toutes seules tant qu'une tâche tourne. L'import continue si le navigateur est fermé."""
+import dataclasses
+import hashlib
+import io
+import mimetypes
+import os
+import re
+import threading
+import time
+from collections import deque
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from urllib.parse import urlparse
+
+from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+from ..autoplan import first_file_cover, gcd_edition, split_tagged
+from ..batch import Batch
+from ..comicvine import ComicVineError
+from ..config import JOURNAL, LIBRARY_DIR, SOURCES_DIR, WORK_DIR
+from ..covers import CoverStore
+from ..grouping import Group, group_by_series, merge, normalize
+from ..matching import associate
+from ..naming import sanitize
+from ..pipeline import Result, gcd_jobs, jobs_from, run_batch
+from ..servers import Scanner, trigger_scans
+from ..sources import find_sources
+
+TEMPLATES = Jinja2Templates(directory=Path(__file__).parent / "templates")
+mimetypes.add_type("font/woff2", ".woff2")   # l'image Python slim ne connaît pas ce type
+
+
+def _fingerprint(path: Path) -> str:
+    return hashlib.sha1(str(path).encode()).hexdigest()[:12]
+
+
+def _file_cover_url(key: int, group: "Group", index: int) -> str:
+    """L'empreinte du fichier rend l'adresse unique : le cache du navigateur ne peut pas montrer
+    la pochette d'un autre fichier quand un nouveau lot réutilise les mêmes positions."""
+    return f"/cover/file/{key}/{index}?f={_fingerprint(group.files[index])}"
+
+
+TEMPLATES.env.globals["file_cover"] = _file_cover_url
+
+
+def _letter(name: str) -> str:
+    """Lettre de l'intercalaire : initiale sans accent ; chiffres et signes sous « # »."""
+    first = normalize(name)[:1].upper()
+    return first if first.isalpha() else "#"
+
+
+def by_letter(items: list, name: Callable) -> list[tuple[str, list]]:
+    """Range des éléments derrière leurs intercalaires, « # » d'abord puis A–Z (index de la long box)."""
+    sections: dict[str, list] = {}
+    for item in items:
+        sections.setdefault(_letter(name(item)), []).append(item)
+    return sorted(sections.items(), key=lambda kv: (kv[0] != "#", kv[0]))
+STATUS_FR = {"imported": "Importé", "skipped": "Ignoré", "error": "Erreur"}
+
+
+@dataclass
+class Settings:
+    sources_root: Path
+    cv: object
+    api_key: str
+    library: Path = LIBRARY_DIR
+    workdir: Path = WORK_DIR
+    journal: Path = JOURNAL
+    runner: Callable = run_batch
+    scanners: dict[str, Scanner] = field(default_factory=dict)
+    sleep: Callable[[float], None] = time.sleep
+    covers: CoverStore | None = None
+    gcd: object | None = None        # Grand Comics Database locale (packs en VF), si le dump est présent
+    background: bool = True          # False dans les tests : les tâches s'exécutent tout de suite
+
+
+@dataclass
+class Task:
+    title: str
+    total: int = 0
+    done: int = 0
+    log: deque = field(default_factory=lambda: deque(maxlen=400))
+    finished: bool = False
+    error: str | None = None
+
+    @property
+    def percent(self) -> int:
+        return int(100 * self.done / self.total) if self.total else 0
+
+
+class State:
+    def __init__(self, settings: Settings):
+        self.s = settings
+        self.source: Path | None = None
+        self.groups: list[Group] = []
+        self.done_groups: list[Group] = []
+        self.batch: Batch | None = None
+        self.task: Task | None = None
+        self.results: list[Result] = []
+        self.scans: list[str] = []
+        self.lang = "vo"                 # langue du dernier lot préparé : "vo" (Comic Vine) ou "vf" (GCD)
+
+    @property
+    def busy(self) -> bool:
+        return self.task is not None and not self.task.finished
+
+    def run(self, title: str, work: Callable[[Task], None]) -> None:
+        if self.busy:
+            raise HTTPException(409, "Une tâche est déjà en cours.")
+        task = self.task = Task(title)
+
+        def target():
+            try:
+                work(task)
+            except Exception as e:  # la page affiche l'erreur au lieu de laisser la tâche « en cours »
+                task.error = str(e) or type(e).__name__
+            finally:
+                task.finished = True
+
+        if self.s.background:
+            threading.Thread(target=target, daemon=True).start()
+        else:
+            target()
+
+    # --- tâches ---
+
+    def scan(self, task: Task) -> None:
+        task.log.append(f"Analyse de {self.source.name}…")
+        sources = find_sources([self.source], self.s.journal)
+        self.groups = group_by_series([f.path for f in sources if not f.imported])
+        self.done_groups = group_by_series([f.path for f in sources if f.imported])
+        task.log.append(f"{len(sources)} fichiers, {len(self.groups)} séries à importer.")
+
+    def prepare(self, task: Task) -> None:
+        task.total = len(self.batch.groups)
+
+        def step(done: int, total: int) -> None:
+            task.done = done
+
+        self.batch.prepare(log=task.log.append, step=step)
+
+    def import_all(self, task: Task) -> None:
+        jobs = self.batch.all_jobs()
+        task.total = len(jobs)
+
+        def progress(i: int, total: int, r: Result) -> None:
+            task.done = i
+            task.log.append(f"{STATUS_FR[r.status]} : {r.job.src.name} — {r.message}")
+
+        self.results = self.s.runner(jobs, self.s.library, self.s.workdir, self.s.journal, self.s.api_key,
+                                     on_progress=progress, on_wait=task.log.append)
+        if any(r.status == "imported" for r in self.results):
+            self.scans = trigger_scans(self.s.scanners)
+            task.log.extend(self.scans)
+
+
+def _volume_id(value: str) -> int:
+    """« 52729 », « 4050-52729 » ou l'adresse Comic Vine complète de l'édition."""
+    m = re.search(r"4050-(\d+)", value) or re.fullmatch(r"\s*(\d+)\s*", value)
+    return int(m.group(1)) if m else 0
+
+
+def _volume_ref(value: str) -> tuple[str, int]:
+    """(« gcd », id) pour « gcd-123 » ; sinon une édition Comic Vine (voir _volume_id)."""
+    m = re.fullmatch(r"\s*gcd-(\d+)\s*", value)
+    return ("gcd", int(m.group(1))) if m else ("cv", _volume_id(value))
+
+
+def _jpeg(img) -> Response:
+    if img is None:
+        raise HTTPException(404)
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=82)
+    return Response(buf.getvalue(), media_type="image/jpeg", headers={"Cache-Control": "max-age=86400"})
+
+
+def _folders(root: Path) -> list[Path]:
+    try:
+        dirs = [p for p in root.iterdir() if p.is_dir() and not p.name.startswith(".")]
+    except OSError:
+        return []
+    return sorted(dirs, key=lambda p: p.stat().st_mtime, reverse=True)
+
+
+def create_app(settings: Settings) -> FastAPI:
+    app = FastAPI(title="comic-import", docs_url=None, redoc_url=None, openapi_url=None)
+    app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
+    state = app.state.comic = State(settings)
+
+    def page(request: Request, name: str, **ctx) -> HTMLResponse:
+        return TEMPLATES.TemplateResponse(request, name, {"state": state, **ctx})
+
+    def back(url: str) -> RedirectResponse:
+        return RedirectResponse(url, status_code=303)
+
+    @app.get("/", response_class=HTMLResponse)
+    def folders(request: Request):
+        folders = [(f, time.strftime("%d/%m/%Y", time.localtime(f.stat().st_mtime))) for f in _folders(settings.sources_root)]
+        return page(request, "folders.html", folders=folders)
+
+    @app.post("/open")
+    def open_folder(folder: str = Form(...)):
+        path = (settings.sources_root / folder).resolve()
+        if path.parent != settings.sources_root.resolve() or not path.is_dir():
+            raise HTTPException(400, "Dossier inconnu.")
+        state.source, state.batch, state.results, state.scans = path, None, [], []
+        state.run("Analyse du dossier", state.scan)
+        return back("/series")
+
+    @app.get("/series", response_class=HTMLResponse)
+    def series(request: Request):
+        if state.source is None:
+            return back("/")
+        return page(request, "series.html", sections=by_letter(list(enumerate(state.groups)), lambda t: t[1].name))
+
+    @app.post("/series")
+    def series_action(action: str = Form(...), picked: list[int] = Form(default=[]), lang: str = Form("vo")):
+        picked = sorted(n for n in picked if 0 <= n < len(state.groups))
+        if action == "merge" and len(picked) >= 2:
+            merged = merge([state.groups[n] for n in picked])
+            state.groups = [g for n, g in enumerate(state.groups) if n not in picked]
+            state.groups.insert(picked[0], merged)
+            return back("/series")
+        if action == "prepare" and picked:
+            state.lang = "vf" if lang == "vf" and settings.gcd is not None else "vo"
+            gcd = settings.gcd if state.lang == "vf" else None
+            state.batch = Batch([state.groups[n] for n in picked], settings.cv, settings.sleep, gcd)
+            state.run("Recherche des correspondances " + ("GCD (VF)" if gcd else "Comic Vine"), state.prepare)
+            return back("/prepare")
+        return back("/series")
+
+    @app.get("/prepare", response_class=HTMLResponse)
+    def prepare(request: Request):
+        if state.batch is None:
+            return back("/series")
+        if not state.busy and state.task and not state.task.error:
+            return back("/recap")
+        return page(request, "task.html")
+
+    @app.get("/recap", response_class=HTMLResponse)
+    def recap(request: Request):
+        if state.batch is None:
+            return back("/series")
+        b = state.batch
+        def first_number(k: int) -> int | None:   # tome du 1er fichier, pour légender sa couverture Comic Vine
+            job = next((j for j in b.jobs[k] if j.src == b.groups[k].files[0]), None)
+            return job.number if job and job.issue_id else None
+
+        rows = [(k, b.jobs[k][0].series if b.jobs[k] else b.groups[k].label, b.editions.get(k, ""), len(b.jobs[k]),
+                 b.covers.get(k), first_number(k)) for k in sorted(b.jobs)]
+        jobs = b.all_jobs()
+        return page(request, "recap.html", rows=rows, sections=by_letter(rows, lambda r: r[1]), total=len(jobs), kept=sum(j.keep_info for j in jobs),
+                    review=[(k, b.groups[k]) for k in b.pending_review()],
+                    skipped=[(k, b.groups[k]) for k in sorted(b.skipped)])
+
+    @app.post("/import")
+    def start_import():
+        if state.batch is None or not state.batch.all_jobs():
+            return back("/recap")
+        state.run("Import dans la bibliothèque", state.import_all)
+        return back("/progress")
+
+    @app.get("/progress", response_class=HTMLResponse)
+    def progress(request: Request):
+        counts = {s: sum(r.status == s for r in state.results) for s in STATUS_FR}
+        return page(request, "progress.html", counts=counts, status_fr=STATUS_FR)
+
+    # --- vérification à la main d'une série ---
+
+    def group_of(key: int) -> Group:
+        if state.batch is None or not 0 <= key < len(state.batch.groups):
+            raise HTTPException(404, "Série inconnue.")
+        return state.batch.groups[key]
+
+    def after_review() -> RedirectResponse:
+        pending = state.batch.pending_review()
+        return back(f"/review/{pending[0]}" if pending else "/recap")
+
+    @app.get("/review/{key}", response_class=HTMLResponse)
+    def review(request: Request, key: int, q: str | None = None):
+        group = group_of(key)
+        q = group.name if q is None else q
+        volumes, gcd_volumes, error = [], [], None
+        if q.strip():
+            if state.batch.gcd is not None:
+                gcd_volumes = state.batch.gcd.search_volumes(q)
+            try:
+                volumes = settings.cv.search_volumes(q)
+            except ComicVineError as e:
+                error = str(e)
+        kept, rest = split_tagged(group.files, group.name)
+        return page(request, "review.html", key=key, group=group, q=q, volumes=volumes, gcd_volumes=gcd_volumes,
+                    error=error, kept=len(kept), rest=rest, pending=state.batch.pending_review())
+
+    def assignments_for(group: Group, ref: str):
+        _, rest = split_tagged(group.files, group.name)
+        source, volume_id = _volume_ref(ref)
+        db = settings.gcd if source == "gcd" else settings.cv
+        if db is None:
+            raise HTTPException(404, "Base GCD absente.")
+        vol, issues = None, []
+        if volume_id:
+            try:
+                vol, issues = db.volume(volume_id), db.issues(volume_id)
+            except LookupError:
+                raise HTTPException(404, "Série GCD inconnue.")
+        return vol, issues, associate(rest, issues)
+
+    @app.get("/review/{key}/issues", response_class=HTMLResponse)
+    def review_issues(request: Request, key: int, volume: str = "0"):
+        group = group_of(key)
+        try:
+            vol, issues, assignments = assignments_for(group, volume)
+        except ComicVineError as e:
+            return page(request, "review.html", key=key, group=group, q=group.name, volumes=[], error=str(e),
+                        kept=0, rest=[], pending=state.batch.pending_review())
+        rows = [(n, group.files.index(a.src), a) for n, a in enumerate(assignments)]
+        return page(request, "issues.html", key=key, group=group, vol=vol, issues=issues, rows=rows,
+                    kept=len(group.files) - len(assignments), series=vol.name if vol else group.name)
+
+    @app.post("/review/{key}/issues")
+    async def review_validate(request: Request, key: int):
+        group = group_of(key)
+        form = await request.form()
+        series = str(form.get("series", "")).strip()
+        if not sanitize(series):
+            raise HTTPException(400, "Nom de série vide.")
+        vol, issues, assignments = assignments_for(group, str(form.get("volume", "0")))
+        by_id = {i.id: i for i in issues}
+        for n, a in enumerate(assignments):
+            if vol:
+                a.issue = by_id.get(_volume_id(str(form.get(f"issue_{n}", ""))))
+            else:
+                number = str(form.get(f"number_{n}", "")).strip()
+                a.parsed = dataclasses.replace(a.parsed, number=int(number) if number.isdigit() else None)
+        if vol and vol.source == "gcd":
+            jobs, edition = gcd_jobs(assignments, series, settings.gcd), gcd_edition(vol)
+        else:
+            jobs, edition = jobs_from(assignments, series), f"{vol.name} ({vol.start_year})" if vol else "sans Comic Vine"
+        state.batch.validate(key, series, jobs, edition, first_file_cover(group, assignments, vol))
+        return after_review()
+
+    @app.post("/review/{key}/skip")
+    def review_skip(key: int):
+        group_of(key)
+        state.batch.skip(key)
+        return after_review()
+
+    # --- pochettes ---
+
+    @app.get("/cover/file/{key}/{index}")
+    def cover_file(key: int, index: int, f: str = ""):
+        files = group_of(key).files
+        if settings.covers is None or not 0 <= index < len(files) or f != _fingerprint(files[index]):
+            raise HTTPException(404)   # page d'un ancien lot : pas la pochette d'un autre fichier
+        return _jpeg(settings.covers.file(files[index]))
+
+    @app.get("/cover/cv")
+    def cover_cv(url: str):
+        host = urlparse(url).hostname or ""
+        if settings.covers is None or not (host == "comicvine.gamespot.com" or host.endswith(".comicvine.gamespot.com")):
+            raise HTTPException(404)
+        return _jpeg(settings.covers.comicvine(url))
+
+    return app
+
+
+def main() -> None:
+    import uvicorn
+
+    from ..comicvine import ComicVine
+    from ..config import COVER_CACHE, CV_CACHE, GCD_DIR, read_cv_key
+    from ..gcd import GCD, latest_dump
+    from ..servers import default_scanners
+
+    key = read_cv_key()
+    dump = latest_dump(GCD_DIR)
+    settings = Settings(sources_root=SOURCES_DIR,
+                        cv=ComicVine(key, cache_file=CV_CACHE), api_key=key, scanners=default_scanners(),
+                        covers=CoverStore(COVER_CACHE), gcd=GCD(dump) if dump else None)
+    uvicorn.run(create_app(settings), host=os.environ.get("HOST", "0.0.0.0"), port=int(os.environ.get("PORT", "8095")))

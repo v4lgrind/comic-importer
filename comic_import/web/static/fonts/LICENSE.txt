@@ -1,0 +1,4 @@
+Polices redistribuées sous SIL Open Font License 1.1 (https://openfontlicense.org) :
+- Archivo et Archivo Narrow — Copyright The Archivo Project Authors (Omnibus-Type).
+- Permanent Marker — Copyright Font Diner, Inc.
+Fichiers téléchargés depuis Google Fonts le 2026-11-18, sous-ensembles latin et latin-ext.

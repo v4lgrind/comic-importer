@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block body %}
+{% include "_task.html" %}
+{% if not state.busy %}<p><a class="btn" href="/">Retour aux dossiers</a></p>{% endif %}
+{% endblock %}

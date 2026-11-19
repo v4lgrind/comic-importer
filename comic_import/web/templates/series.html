@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "_index.html" import anchor with context %}
+{% block body %}
+{% if state.busy or (state.task and state.task.error) %}{% include "_task.html" %}{% else %}
+<h1>{{ state.groups|length }} série{{ 's' if state.groups|length > 1 }} à importer</h1>
+<p class="lead muted">Coche les séries puis « Chercher les correspondances ». Une série coupée en plusieurs lignes (faute de frappe,
+  hors-série…) : coche les morceaux puis « Regrouper en une seule série ».</p>
+<form method="post" action="/series">
+  <label class="row panel" style="padding:12px 14px">
+    <input type="checkbox" id="all" onclick="for (const c of document.querySelectorAll('input[name=picked]')) c.checked = this.checked">
+    <span class="name">Tout cocher</span><span class="count">{{ state.groups|length }} série{{ 's' if state.groups|length > 1 }}</span></label>
+  {% if sections %}{% include "_index.html" %}{% endif %}
+  {% for letter, items in sections %}
+  <section class="section" id="{{ anchor(letter) }}">
+    <h2 class="divider"><span class="letter">{{ letter }}</span><span class="count">{{ items|length }} série{{ 's' if items|length > 1 }}</span></h2>
+    <ul class="slot">{% for n, g in items %}
+      <li><label class="row"><input type="checkbox" name="picked" value="{{ n }}">
+        <span class="name">{{ g.label }}</span><span class="count">{{ g.files|length }} fichier{{ 's' if g.files|length > 1 }}</span></label></li>
+    {% endfor %}</ul>
+  </section>
+  {% endfor %}
+  {% if state.done_groups %}
+  <details class="panel"><summary>{{ state.done_groups|length }} série{{ 's' if state.done_groups|length > 1 }} déjà importée{{ 's' if state.done_groups|length > 1 }}</summary>
+    <ul class="slot" style="margin:8px 0 0;border:0">{% for g in state.done_groups %}
+      <li class="row"><i class="dot ready"></i><span class="name">{{ g.label }}</span><span class="count">{{ g.files|length }} fichier{{ 's' if g.files|length > 1 }}</span></li>
+    {% endfor %}</ul></details>
+  {% endif %}
+  {% if state.s.gcd %}
+  <fieldset class="panel choice">
+    <legend>Langue du pack</legend>
+    <label><input type="radio" name="lang" value="vo" {% if state.lang != 'vf' %}checked{% endif %}>
+      <span><b>VO</b> <span class="muted">— éditions américaines, Comic Vine</span></span></label>
+    <label><input type="radio" name="lang" value="vf" {% if state.lang == 'vf' %}checked{% endif %}>
+      <span><b>VF</b> <span class="muted">— Urban, Panini…, Grand Comics Database</span></span></label>
+  </fieldset>
+  {% endif %}
+  <div class="actions sticky">
+    <button name="action" value="merge" class="secondary">Regrouper en une seule série</button>
+    <button name="action" value="prepare">Chercher les correspondances</button>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,5 @@
+{# Index A–Z : un onglet par intercalaire présent. `sections` = [(lettre, éléments)] #}
+{% macro anchor(letter) %}l-{{ 'num' if letter == '#' else letter }}{% endmacro %}
+<nav class="index" aria-label="Index alphabétique">{% for letter, items in sections %}
+  <a class="tab{{ ' on' if loop.first }}" href="#{{ anchor(letter) }}" aria-label="Séries commençant par {{ letter }}">{{ letter }}</a>{% endfor %}
+</nav>
