@@ -63,6 +63,16 @@ def test_cannot_open_folder_outside_downloads(tmp_path):
     assert client.post("/open", data={"folder": "absent"}).status_code == 400
 
 
+def test_files_at_root_of_downloads(tmp_path):
+    client, _, _ = make(tmp_path)
+    assert "Fichiers à la racine" not in client.get("/").text   # aucun fichier à la racine : pas d'entrée
+    (tmp_path / "downloads" / "Hellboy 001 (1994).cbz").write_bytes(b"z")
+    assert "Fichiers à la racine" in client.get("/").text
+    r = client.post("/open", data={"folder": "."})
+    # seuls les fichiers de la racine : les packs des sous-dossiers restent à part
+    assert "1 série à importer" in r.text and "Hellboy" in r.text and "Batman" not in r.text
+
+
 def test_task_error_is_shown(tmp_path):
     client, _, _ = make(tmp_path)
     client.app.state.comic.s.runner = lambda *a, **k: (_ for _ in ()).throw(OSError(30, "Read-only file system"))
