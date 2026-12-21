@@ -6,7 +6,8 @@ PGID="${PGID:-1000}"
 for id in "$PUID" "$PGID"; do
     case "$id" in ''|*[!0-9]*) echo "PUID/PGID doivent être des nombres (id -u / id -g) : '$id'" >&2; exit 1;; esac
 done
-PUID=$(expr "$PUID" + 0); PGID=$(expr "$PGID" + 0)   # « 01000 » -> 1000 (pas $((…)) : octal)
+# « 01000 » -> 1000 (pas $((…)) : octal) ; « || : » car expr sort en 1 quand le résultat vaut 0
+PUID=$(expr "$PUID" + 0 || :); PGID=$(expr "$PGID" + 0 || :)
 
 if [ "$(id -u)" = 0 ]; then
     mkdir -p /data
