@@ -406,6 +406,7 @@ def test_search_results_are_escaped(tmp_path):
 
 def test_pages_link_the_favicon(tmp_path):
     client, _, _ = make(tmp_path)
-    assert '/static/favicon.svg' in client.get("/").text
+    home = client.get("/").text
+    assert '/static/favicon.svg' in home and '/static/apple-touch-icon.png' in home
     for icon in ("/static/favicon.svg", "/static/apple-touch-icon.png"):
         assert client.get(icon).status_code == 200

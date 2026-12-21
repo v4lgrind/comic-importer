@@ -127,7 +127,7 @@ Code layout (`comic_import/`): `grouping` (series detection), `parsing` (file na
 
 The project page is `docs/index.html`, published by `.github/workflows/pages.yml`. To refresh the screenshots
 (fictional pack, simulated Comic Vine, no network):
-`uv run --with-editable '.[web]' --with playwright python docs/screenshots.py`.
+`uv run --no-project --with-editable '.[web]' --with playwright python docs/screenshots.py`.
 
 ## Credits
 

@@ -3,12 +3,15 @@
 Aucun appel réseau : Comic Vine est simulé, les pochettes sont dessinées ici, l'import ne fait que patienter.
 Lancer depuis la racine du dépôt (Chromium de Playwright requis : `playwright install chromium`) :
 
-    uv run --with-editable '.[web]' --with playwright python docs/screenshots.py
+    uv run --no-project --with-editable '.[web]' --with playwright python docs/screenshots.py [CHROMIUM]
+
+CHROMIUM : chemin d'un Chromium déjà présent, si sa version diffère de celle attendue par Playwright.
 
 Les PNG sont écrits dans docs/assets/screens/.
 """
 import io
 import random
+import shutil
 import sys
 import tempfile
 import threading
@@ -21,7 +24,7 @@ from PIL import Image, ImageDraw, ImageFont
 from playwright.sync_api import sync_playwright
 
 from comic_import.comicvine import Issue, Volume
-from comic_import.covers import CoverStore, _shrink
+from comic_import.covers import CoverStore
 from comic_import.pipeline import Result
 from comic_import.web.server import Settings, create_app
 
@@ -57,7 +60,7 @@ def cover(series: str, number: int, variant: int = 0) -> Image.Image:
     d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=accent)
     for k in range(rnd.randint(2, 5)):   # bandes obliques façon trame
         x = rnd.randint(-200, 400)
-        d.polygon([(x, h), (x + 60, h), (x + 260, 160), (x + 200, 160)], fill=bg if k % 2 else "#ffffff10")
+        d.polygon([(x, h), (x + 60, h), (x + 260, 160), (x + 200, 160)], fill=bg if k % 2 else "#f8f8f4")
     size = 64
     while True:   # titre réduit jusqu'à tenir dans la largeur
         title = ImageFont.truetype(str(FONT), size)
@@ -109,16 +112,16 @@ class DemoCV:
 
 
 class DemoCovers(CoverStore):
-    def __init__(self, cv: DemoCV):
-        super().__init__(Path(tempfile.mkdtemp()))
+    def __init__(self, cv: DemoCV, cache_dir: Path):
+        super().__init__(cache_dir)
         self.cv = cv
 
     def comicvine(self, url):
+        if not url:
+            return None
         vid, n = map(int, url.rsplit("/", 1)[1].removesuffix(".jpg").split("-"))
         vol = self.cv.volume(vid)
-        buf = io.BytesIO()
-        cover(vol.name, n, variant=[v.id for v in self.cv.volumes[vol.name]].index(vid)).save(buf, "PNG")
-        return _shrink(buf.getvalue())
+        return cover(vol.name, n, variant=[v.id for v in self.cv.volumes[vol.name]].index(vid))
 
 
 def build_downloads(root: Path, cv: DemoCV) -> None:
@@ -148,10 +151,13 @@ def main() -> None:
     cv = DemoCV()
     build_downloads(tmp / "downloads", cv)
     settings = Settings(sources_root=tmp / "downloads", cv=cv, api_key="demo", library=tmp / "library",
-                        workdir=tmp / "work", journal=tmp / "journal.jsonl", runner=slow_runner, covers=DemoCovers(cv))
+                        workdir=tmp / "work", journal=tmp / "journal.jsonl", runner=slow_runner, covers=DemoCovers(cv, tmp / "covers"))
     server = uvicorn.Server(uvicorn.Config(create_app(settings), host="127.0.0.1", port=PORT, log_level="warning"))
-    threading.Thread(target=server.run, daemon=True).start()
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
     while not server.started:
+        if not thread.is_alive():
+            sys.exit(f"le serveur de démo n'a pas démarré (port {PORT} déjà pris ?)")
         time.sleep(0.05)
     base = f"http://127.0.0.1:{PORT}"
     OUT.mkdir(parents=True, exist_ok=True)
@@ -177,13 +183,14 @@ def main() -> None:
         ui.click("button[value=prepare]")
         ui.wait_for_url("**/recap", timeout=60_000)   # la page de tâche se recharge seule jusqu'au récap
         shot("recap", "/recap")
-        shot("review", "/review/2")
+        shot("review", f"/review/{[s[0] for s in SERIES].index('Cinder & Crow')}")   # séries rangées par nom
         ui.goto(base + "/recap")
         ui.locator("form[action='/import'] button").click()
         time.sleep(4)   # import à moitié : la barre de progression a avancé
         shot("progress", "/progress")
         browser.close()
     server.should_exit = True
+    shutil.rmtree(tmp, ignore_errors=True)
     print(f"captures dans {OUT}")
 
 
