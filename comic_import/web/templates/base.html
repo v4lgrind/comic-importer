@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 {% if state.busy %}<meta http-equiv="refresh" content="3">{% endif %}
-<title>comic-import</title>
+<title>ComicImporter</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
 <link rel="stylesheet" href="/static/fonts/fonts.css">
 <style>
   /* Long box : carton blanc froid le jour, long box noire le soir. Intercalaires gris, encre noire,
@@ -35,6 +37,7 @@
   .bar { position:sticky; top:0; z-index:5; height:var(--bar-h); display:flex; align-items:center; gap:10px; padding:0 16px;
     background:var(--board); border-bottom:1px solid var(--line); }
   .bar a { font:700 1rem var(--font-label); letter-spacing:.06em; text-transform:uppercase; text-decoration:none; }
+  .bar .brand { display:flex; align-items:center; gap:8px; flex:none; }
   .bar span { color:var(--muted); font:500 .95rem var(--font-label); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
   main { max-width:760px; margin:0 auto; padding:16px 16px 0; }
   h1 { font:700 1.6rem/1.15 var(--font-label); margin:4px 0 8px; }
@@ -136,7 +139,7 @@
 </style>
 </head>
 <body>
-<header class="bar"><a href="/">comic-import</a>{% if state.source %}<span>{{ state.source.name }}</span>{% endif %}</header>
+<header class="bar"><a href="/" class="brand"><img src="/static/favicon.svg" alt="" width="28" height="28">Comic Importer</a>{% if state.source %}<span>{{ state.source.name }}</span>{% endif %}</header>
 <main>{% block body %}{% endblock %}</main>
 <script>
   // Index A–Z : l'onglet de l'intercalaire visible s'allume pendant le défilement.

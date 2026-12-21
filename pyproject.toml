@@ -19,7 +19,7 @@ comic-import-web = "comic_import.web.server:main"
 packages = ["comic_import", "comic_import.web"]
 
 [tool.setuptools.package-data]
-"comic_import.web" = ["templates/*.html", "static/fonts/*"]
+"comic_import.web" = ["templates/*.html", "static/fonts/*", "static/*.svg", "static/*.png"]
 
 [tool.pytest.ini_options]
 markers = ["network: needs ComicTagger and Comic Vine"]

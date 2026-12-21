@@ -1,0 +1,35 @@
+# Project page (docs/index.html) on GitHub Pages, with the app's own fonts copied next to it.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths: ["docs/**", "comic_import/web/static/fonts/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: pages
+  cancel-in-progress: false   # never cut a deployment halfway
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/configure-pages@v6   # needs Settings > Pages > Source: GitHub Actions
+      - name: Assemble the site
+        run: |
+          mkdir _site
+          cp -r docs/index.html docs/assets _site/
+          cp -r comic_import/web/static/fonts _site/fonts
+      - uses: actions/upload-pages-artifact@v5
+      - id: deployment
+        uses: actions/deploy-pages@v5
