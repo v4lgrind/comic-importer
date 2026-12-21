@@ -50,9 +50,11 @@ Open `http://<server>:8095`.
 | `SOURCES_DIR` | yes | Host folder of your downloads, one sub-folder per pack (mounted read-only) |
 | `LIBRARY_DIR` | yes | Host folder of the Kavita comics library |
 | `KAVITA_URL`, `KAVITA_API_KEY`, `KAVITA_LIBRARY_ID` | no | Rescan this Kavita library after each import |
+| `PUID`, `PGID` | no | User and group the app runs as, owner of the library (`id -u` / `id -g`, default `1000`) |
 | `BIND` | no | Address and port of the web UI (default `127.0.0.1:8095`) |
 
-The container runs as uid/gid `1000`: it needs write access to the library and to `./data`, which holds
+As in linuxserver images, the container starts as root, gives `./data` to `PUID:PGID`, then runs the app as
+that user (without supplementary groups). That user needs write access to the library. `./data` holds
 the import journal, the caches and the Grand Comics Database dump.
 
 ### French editions: the Grand Comics Database

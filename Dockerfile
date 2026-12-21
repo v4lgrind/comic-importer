@@ -13,7 +13,7 @@ WORKDIR /app
 COPY pyproject.toml ./
 COPY comic_import ./comic_import
 RUN pip install --no-cache-dir ".[web]"
-COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY --chmod=755 entrypoint.sh /usr/local/bin/entrypoint.sh
 
 # HOME=/data: import journal, Comic Vine cache, covers and GCD dump live in the ./data volume
 # PUID/PGID: user the app runs as (owner of the library and ./data), as in linuxserver images
