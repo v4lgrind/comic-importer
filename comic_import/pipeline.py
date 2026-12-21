@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Literal
 
 from .convert import to_cbz
+from .i18n import translate, tr
 from .matching import Assignment, issue_int
 from .naming import target_path
 from .sources import record_import
@@ -37,6 +38,11 @@ class Result:
     status: Literal["imported", "skipped", "error"]
     message: str
     target: Path
+    message_key: str | None = None   # clé du catalogue pour les messages connus, traduits à l'affichage
+
+
+def result_text(lang: str, result: Result) -> str:
+    return translate(lang, result.message_key) if result.message_key else result.message
 
 
 def jobs_from(assignments: list[Assignment], series: str) -> list[Job]:
@@ -107,7 +113,7 @@ def run_batch(jobs: list[Job], library: Path, workdir: Path, journal: Path, api_
         try:
             target = target_path(library, job.series, job.number, job.title)
             if target.exists():
-                result = Result(job, "skipped", "existe déjà", target)
+                result = Result(job, "skipped", tr("pipeline.exists"), target, "pipeline.exists")
             else:
                 workdir.mkdir(parents=True, exist_ok=True)
                 for attempt in range(RATE_LIMIT_RETRIES + 1):
@@ -118,11 +124,10 @@ def run_batch(jobs: list[Job], library: Path, workdir: Path, journal: Path, api_
                         if attempt == RATE_LIMIT_RETRIES:
                             raise
                         if on_wait:
-                            on_wait(f"Limite Comic Vine atteinte : pause de {RATE_LIMIT_PAUSE // 60} min, "
-                                    f"puis nouvel essai ({job.src.name})")
+                            on_wait(tr("pipeline.rate_wait", minutes=RATE_LIMIT_PAUSE // 60, name=job.src.name))
                         sleep(RATE_LIMIT_PAUSE)
                 record_import(journal, job.src, target)
-                result = Result(job, "imported", "importé", target)
+                result = Result(job, "imported", tr("pipeline.imported"), target, "pipeline.imported")
         except Exception as e:  # un fichier en erreur ne doit pas arrêter le lot
             result = Result(job, "error", str(e) or type(e).__name__, target)
         results.append(result)

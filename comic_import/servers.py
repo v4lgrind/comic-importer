@@ -2,10 +2,27 @@
 pour que les nouveaux tomes apparaissent tout de suite (sinon : scan périodique)."""
 import os
 from collections.abc import Callable, Mapping
+from typing import NamedTuple
 
 import httpx
 
+from .i18n import translate
+
 Scanner = Callable[[], None]
+
+
+class ScanResult(NamedTuple):
+    name: str
+    outcome: str                 # "started", "http" ou "failed"
+    detail: str | None = None
+
+
+def scan_text(lang: str, result: ScanResult) -> str:
+    if result.outcome == "started":
+        return translate(lang, "scan.started", name=result.name)
+    if result.outcome == "http":
+        return translate(lang, "scan.failed_http", name=result.name, status=result.detail)
+    return translate(lang, "scan.failed", name=result.name, error=result.detail)
 
 
 def scan_kavita(client: httpx.Client, api_key: str, library_id: int) -> None:
@@ -15,17 +32,17 @@ def scan_kavita(client: httpx.Client, api_key: str, library_id: int) -> None:
     client.post("/api/library/scan", params={"libraryId": library_id}, headers=headers).raise_for_status()
 
 
-def trigger_scans(scanners: dict[str, Scanner]) -> list[str]:
-    messages = []
+def trigger_scans(scanners: dict[str, Scanner]) -> list[ScanResult]:
+    results = []
     for name, scan in scanners.items():
         try:
             scan()
-            messages.append(f"{name} : scan lancé")
+            results.append(ScanResult(name, "started"))
         except httpx.HTTPStatusError as e:  # le message httpx contient l'URL (et donc la clé Kavita)
-            messages.append(f"{name} : scan impossible (HTTP {e.response.status_code})")
+            results.append(ScanResult(name, "http", str(e.response.status_code)))
         except Exception as e:
-            messages.append(f"{name} : scan impossible ({type(e).__name__})")
-    return messages
+            results.append(ScanResult(name, "failed", type(e).__name__))
+    return results
 
 
 def default_scanners(env: Mapping[str, str] = os.environ) -> dict[str, Scanner]:

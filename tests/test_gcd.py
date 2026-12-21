@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from comic_import.autoplan import auto_plan, pick_gcd_series
+from comic_import.autoplan import auto_plan, pick_gcd_series, edition_label
 from comic_import.comicvine import Volume
 from comic_import.gcd import GCD, latest_dump
 from comic_import.grouping import Group
@@ -52,7 +52,7 @@ class NoCV:
 def test_vf_pack_is_planned_from_the_gcd_only(gcd_db, tmp_path):
     files = [tmp_path / "Batman Metal 1.cbz", tmp_path / "Batman Metal 2.cbz"]
     plan = auto_plan(Group("Batman Metal", None, files), NoCV(), gcd=GCD(gcd_db))
-    assert plan.edition == "Batman Metal (2018, Urban Comics) · GCD" and plan.cover_url is None
+    assert plan.edition.kind == "gcd" and edition_label("fr", plan.edition) == "Batman Metal (2018, Urban Comics) · GCD" and plan.cover_url is None
     assert [(j.number, j.title, j.issue_id) for j in plan.jobs] == [(1, "La Forge", None), (2, "Les Chevaliers noirs", None)]
     assert dict(plan.jobs[0].info)["GTIN"] == "9791026813781"
 
@@ -64,5 +64,5 @@ def test_vf_series_with_a_missing_issue_goes_to_review(gcd_db, tmp_path):
 
 def test_one_shot_file_matches_a_single_issue_series(gcd_db, tmp_path):
     plan = auto_plan(Group("No Justice", None, [tmp_path / "No Justice.cbz"]), NoCV(), gcd=GCD(gcd_db))
-    assert plan.edition.startswith("Justice League - No Justice") and dict(plan.jobs[0].info)["Web"].endswith("/issue/401/")
+    assert plan.edition.name == "Justice League - No Justice" and dict(plan.jobs[0].info)["Web"].endswith("/issue/401/")
     assert plan.jobs[0].number == 1          # « [nn] » dans la GCD

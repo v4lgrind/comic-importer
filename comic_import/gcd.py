@@ -8,6 +8,7 @@ import sqlite3
 from pathlib import Path
 
 from .comicvine import Issue, Volume
+from .i18n import tr
 
 _DUMP = re.compile(r"\d{4}-\d{2}-\d{2}\.db")
 # rôles GCD (gcd_credit_type) -> champs ComicInfo
@@ -52,7 +53,7 @@ class GCD:
     def volume(self, series_id: int) -> Volume:
         found = self._volumes("s.id = ?", series_id)
         if not found:
-            raise LookupError(f"série GCD {series_id} introuvable")
+            raise LookupError(tr("gcd.series_not_found", id=series_id))
         return found[0]
 
     def issues(self, series_id: int) -> list[Issue]:

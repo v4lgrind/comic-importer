@@ -6,6 +6,8 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
+from .i18n import tr
+
 
 COMICINFO = "ComicInfo.xml"
 
@@ -83,15 +85,15 @@ def _has_comicinfo(cbz: Path) -> bool:
 def tag_with_comictagger(cbz: Path, issue_id: int, api_key: str) -> None:
     comictagger = shutil.which("comictagger")   # installé dans l'image Docker de l'interface web
     if not comictagger:
-        raise TaggingError("ComicTagger introuvable (lancer l'outil dans son conteneur)")
+        raise TaggingError(tr("tagging.not_found"))
     cmd = [comictagger, "-s", "-t", "CR", "--wait-on-cv-rate-limit", "--cv-api-key", api_key,
            "--id", str(issue_id), "-o", str(cbz.resolve())]
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
     except (OSError, subprocess.TimeoutExpired) as e:
-        raise TaggingError("ComicTagger n'a pas pu être lancé") from e
+        raise TaggingError(tr("tagging.cannot_start")) from e
     output = (r.stdout + r.stderr).replace(api_key, "***")
     if r.returncode != 0 or "Save complete" not in output or not _has_comicinfo(cbz):
         last = output.strip().splitlines()[-1] if output.strip() else f"code {r.returncode}"
         error = RateLimited if "rate limit" in output.lower() else TaggingError
-        raise error(f"ComicTagger a échoué : {last}")
+        raise error(tr("tagging.failed", last=last))

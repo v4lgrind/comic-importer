@@ -1,5 +1,5 @@
 import httpx
-from comic_import.servers import default_scanners, scan_kavita, trigger_scans
+from comic_import.servers import default_scanners, scan_kavita, scan_text, trigger_scans
 
 
 def client(handler, base="http://srv"):
@@ -26,8 +26,11 @@ def test_trigger_scans_reports_each_server_without_leaking_key():
         scan_kavita(client(lambda req: httpx.Response(401)), "SECRETKEY", 2)
     def down():
         raise httpx.ConnectError("refused")
-    msgs = trigger_scans({"Premier": ok, "Kavita": unauthorized, "Autre": down})
+    results = trigger_scans({"Premier": ok, "Kavita": unauthorized, "Autre": down})
+    msgs = [scan_text("fr", r) for r in results]
     assert msgs == ["Premier : scan lancé", "Kavita : scan impossible (HTTP 401)", "Autre : scan impossible (ConnectError)"]
+    assert [scan_text("en", r) for r in results] == [
+        "Premier: scan started", "Kavita: scan failed (HTTP 401)", "Autre: scan failed (ConnectError)"]
     assert not any("SECRETKEY" in m for m in msgs)
 
 

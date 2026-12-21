@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr">
+<html lang="{{ lang }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -39,6 +39,11 @@
   .bar a { font:700 1rem var(--font-label); letter-spacing:.06em; text-transform:uppercase; text-decoration:none; }
   .bar .brand { display:flex; align-items:center; gap:8px; flex:none; }
   .bar span { color:var(--muted); font:500 .95rem var(--font-label); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+  .bar .lang { margin-left:auto; display:flex; gap:2px; flex:none; }
+  .bar .lang form { margin:0; }
+  .bar .lang button { min-height:0; padding:4px 7px; border:0; border-radius:4px; background:transparent;
+    color:var(--muted); font:700 .85rem var(--font-label); letter-spacing:.06em; text-transform:uppercase; }
+  .bar .lang button[aria-current] { background:var(--ink); color:var(--on-ink); }
   main { max-width:760px; margin:0 auto; padding:16px 16px 0; }
   h1 { font:700 1.6rem/1.15 var(--font-label); margin:4px 0 8px; }
   h2 { font:700 1.15rem/1.2 var(--font-label); margin:24px 0 8px; }
@@ -139,7 +144,11 @@
 </style>
 </head>
 <body>
-<header class="bar"><a href="/" class="brand"><img src="/static/favicon.svg" alt="" width="28" height="28">Comic Importer</a>{% if state.source %}<span>{{ state.source.name }}</span>{% endif %}</header>
+<header class="bar"><a href="/" class="brand"><img src="/static/favicon.svg" alt="" width="28" height="28">Comic Importer</a>{% if state.source %}<span>{{ state.source.name }}</span>{% endif %}
+  <nav class="lang" aria-label="{{ t('nav.language') }}">{% for code, name in (('fr', 'Français'), ('en', 'English')) %}
+    <form method="post" action="/lang/{{ code }}"><input type="hidden" name="next" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
+      <button type="submit" hreflang="{{ code }}" lang="{{ code }}" title="{{ name }}" aria-label="{{ t('nav.switch_language', language=name) }}"{% if code == lang %} aria-current="true"{% endif %}>{{ code|upper }}</button></form>{% endfor %}
+  </nav></header>
 <main>{% block body %}{% endblock %}</main>
 <script>
   // Index A–Z : l'onglet de l'intercalaire visible s'allume pendant le défilement.

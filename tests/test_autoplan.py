@@ -1,7 +1,7 @@
 import zipfile
 from pathlib import Path
 
-from comic_import.autoplan import auto_plan, pick_volume
+from comic_import.autoplan import auto_plan, edition_label, pick_volume
 from comic_import.comicvine import Issue, Volume
 from comic_import.grouping import Group
 
@@ -27,7 +27,8 @@ def test_fully_tagged_group_needs_no_comicvine(tmp_path):
     g = Group("Batman", None, [cbz(tmp_path / "a.cbz", TAG.format(n=1)), cbz(tmp_path / "b.cbz", TAG.format(n=2))])
     cv = CV([])
     jobs, edition, cover = auto_plan(g, cv)
-    assert cv.calls == [] and edition == "déjà identifiée (tags du fichier)"
+    assert cv.calls == [] and edition_label("fr", edition) == "déjà identifiée (tags du fichier)"
+    assert edition_label("en", edition) == "already identified (file tags)"
     assert [(j.number, j.keep_info, j.issue_id) for j in jobs] == [(1, True, None), (2, True, None)]
 
 
@@ -35,14 +36,16 @@ def test_mixed_series_takes_its_edition_from_a_tagged_file(tmp_path):
     g = Group("Batman", None, [cbz(tmp_path / "Batman #001.cbz", TAG.format(n=1)), cbz(tmp_path / "Batman 003.cbz")])
     cv = CV([Volume(5, "Batman", "1940", "DC", 700), Volume(6, "Batman", "2011", "DC", 52)])
     jobs, edition, cover = auto_plan(g, cv)
-    assert cv.calls == [("issue", 1)] and edition == "Batman (d'après les tags du fichier)"     # aucune recherche par nom
+    assert cv.calls == [("issue", 1)]     # aucune recherche par nom
+    assert edition_label("fr", edition) == "Batman (d'après les tags du fichier)"
+    assert edition_label("en", edition) == "Batman (from the file's tags)"
     assert [(j.number, j.keep_info, j.issue_id) for j in jobs] == [(1, True, None), (3, False, 603)]
 
 
 def test_untagged_series_uses_exact_name_and_year(tmp_path):
     g = Group("Batman", "2011", [cbz(tmp_path / "Batman 003 (2011).cbz")])
     jobs, edition, cover = auto_plan(g, CV([Volume(5, "Batman", "1940", "DC", 700), Volume(6, "Batman", "2011", "DC", 52)]))
-    assert edition == "Batman (2011)" and [j.issue_id for j in jobs] == [603]
+    assert edition_label("fr", edition) == "Batman (2011)" and [j.issue_id for j in jobs] == [603]
 
 
 def test_ambiguous_or_missing_issue_goes_to_review(tmp_path):
@@ -75,7 +78,7 @@ def test_auto_plan_uses_highest_issue_number_and_publisher(tmp_path):
     cv = CV([Volume(1, "Bizarro", "1993", "Atlantic", 12), Volume(2, "Bizarro", "2015", "DC Comics", 3),
              Volume(3, "Bizarro", "2016", "DC Comics", 1)])
     jobs, edition, cover = auto_plan(g, cv, publisher="DC Comics")
-    assert edition == "Bizarro (2015)" and [j.issue_id for j in jobs] == [201, 203]
+    assert edition_label("fr", edition) == "Bizarro (2015)" and [j.issue_id for j in jobs] == [201, 203]
 
 
 def test_pack_publisher_is_the_most_common_in_existing_tags(tmp_path):

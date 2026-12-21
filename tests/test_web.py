@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 
 from comic_import.comicvine import Issue, Volume
 from comic_import.pipeline import Result
+from comic_import.servers import ScanResult
 from comic_import.web.server import Settings, Task, create_app
 
 
@@ -22,7 +23,7 @@ def make(tmp_path, names=("Batman 001 (2011).cbr", "Batman 002 (2011).cbr", "Aqu
     seen, scans = {}, []
     def runner(jobs, library, workdir, journal, api_key, on_progress=None, on_wait=None):
         seen["jobs"] = jobs
-        results = [Result(j, "imported", "importé", library / f"{j.series}.cbz") for j in jobs]
+        results = [Result(j, "imported", "importé", library / f"{j.series}.cbz", "pipeline.imported") for j in jobs]
         for i, r in enumerate(results, 1): on_progress(i, len(results), r)
         return results
     settings = Settings(sources_root=root, cv=CV(), api_key="KEY", library=tmp_path / "lib", workdir=tmp_path / "w",
@@ -204,8 +205,9 @@ class CheckedCV(CV):
     def check_key(self):
         from comic_import.comicvine import ComicVineError
         from comic_import.comicvine import ComicVineRateLimited
-        if self.key == "BUSY": raise ComicVineRateLimited("Limite de requêtes Comic Vine atteinte")
-        if self.key != "GOOD": raise ComicVineError("Clé Comic Vine refusée")
+        from comic_import.i18n import tr
+        if self.key == "BUSY": raise ComicVineRateLimited(tr("cv.rate_limited"))
+        if self.key != "GOOD": raise ComicVineError(tr("cv.key_refused"))
 
 
 def test_without_key_every_page_asks_for_it_then_works(tmp_path):
@@ -410,3 +412,106 @@ def test_pages_link_the_favicon(tmp_path):
     assert '/static/favicon.svg' in home and '/static/apple-touch-icon.png' in home
     for icon in ("/static/favicon.svg", "/static/apple-touch-icon.png"):
         assert client.get(icon).status_code == 200
+
+
+def test_interface_follows_the_browser_language(tmp_path):
+    client, _, _ = make(tmp_path)
+    r = client.get("/", headers={"Accept-Language": "en-US,en;q=0.9"})
+    assert '<html lang="en">' in r.text and "Choose a folder" in r.text and "Choisir un dossier" not in r.text
+    r = client.get("/", headers={"Accept-Language": "fr-FR,fr;q=0.9"})
+    assert '<html lang="fr">' in r.text and "Choisir un dossier" in r.text
+    r = client.get("/", headers={"Accept-Language": "de-DE"})     # langue inconnue : français par défaut
+    assert '<html lang="fr">' in r.text and "Choisir un dossier" in r.text
+
+
+def test_manual_language_switch_is_kept_in_a_cookie(tmp_path):
+    client, _, _ = make(tmp_path)
+    r = client.post("/lang/en", data={"next": "/"}, follow_redirects=False, headers={"Accept-Language": "fr-FR"})
+    assert r.status_code == 303 and r.headers["location"] == "/" and "lang=en" in r.headers["set-cookie"]
+    r = client.get("/", headers={"Accept-Language": "fr-FR"})
+    assert '<html lang="en">' in r.text and "Choose a folder" in r.text
+    r = client.post("/lang/fr", data={"next": "/"}, follow_redirects=False)
+    assert "lang=fr" in r.headers["set-cookie"]
+    assert "Choisir un dossier" in client.get("/", headers={"Accept-Language": "en-US"}).text
+    assert client.post("/lang/de", data={"next": "/"}, follow_redirects=False).status_code == 404
+    r = client.post("/lang/en", data={"next": "https://evil.example/"}, follow_redirects=False)
+    assert r.headers["location"] == "/"                               # jamais de redirection hors du site
+    for bad in ("//evil.example/", "/\\evil.example/"):
+        assert client.post("/lang/en", data={"next": bad}, follow_redirects=False).headers["location"] == "/"
+    r = client.post("/lang/en", data={"next": "/review/0/issues?volume=7"}, follow_redirects=False)
+    assert r.headers["location"] == "/review/0/issues?volume=7"       # chemin et paramètres conservés
+    assert "httponly" in r.headers["set-cookie"].lower() and "samesite=lax" in r.headers["set-cookie"].lower()
+    assert client.get("/lang/en", follow_redirects=False).status_code == 405
+    client.cookies.set("lang", "de", domain="testserver")
+    assert '<html lang="en">' in client.get("/", headers={"Accept-Language": "en-US"}).text  # cookie inconnu ignoré
+    assert client.get("/", headers={"Accept-Language": "en-US"}).headers["vary"] == "Cookie, Accept-Language"
+
+
+def test_english_flow_end_to_end(tmp_path):
+    client, _, _ = make(tmp_path)
+    en = {"Accept-Language": "en-GB,en;q=0.9"}
+    r = client.post("/open", data={"folder": "DC New 52"}, headers=en)
+    assert "2 series to import" in r.text and "Find matches" in r.text and "Check all" in r.text
+    assert "séries à importer" not in r.text
+    r = client.post("/series", data={"action": "prepare", "picked": ["0", "1"]}, headers=en)
+    assert "Review before importing" in r.text and "to choose manually" in r.text and "1 series" in r.text
+    r = client.get("/review/0", headers=en)
+    assert "Find the edition" in r.text and "Your file" in r.text
+    r = client.get("/review/0/issues", params={"volume": "7"}, headers=en)
+    assert "Validate this series" in r.text and "#1" in r.text and "n°1" not in r.text
+    client.post("/review/0/issues", data={"volume": "7", "series": "Aquaman", "issue_0": "702"}, headers=en)
+    r = client.post("/import", headers=en)
+    assert "Import finished" in r.text and "Imported" in r.text
+    assert "Importé" not in r.text
+
+
+def test_server_messages_follow_the_interface_language(tmp_path):
+    client, _, _ = make(tmp_path)
+    en = {"Accept-Language": "en"}
+    s = client.app.state.comic.s
+    s.cv, s.api_key, s.cv_factory, s.key_file = None, "", CheckedCV, tmp_path / "key"
+    r = client.post("/setup", data={"key": "   "}, headers=en)
+    assert "Paste your Comic Vine key." in r.text
+    r = client.post("/setup", data={"key": "BAD"}, headers=en)
+    assert "refused" in r.text
+    client.post("/setup", data={"key": "GOOD"}, headers=en)
+    client.post("/open", data={"folder": "DC New 52"}, headers=en)
+    state = client.app.state.comic
+    assert state.task.title == "Scanning folder"
+    assert any("Scanning DC New 52" in line for line in state.task.log)
+
+
+
+def test_persisted_results_and_scans_are_translated_when_displayed(tmp_path):
+    client, _, _ = make(tmp_path)
+    s = client.app.state.comic.s
+    s.state_file = tmp_path / "state.pickle"
+    client.post("/open", data={"folder": "DC New 52"})
+    client.post("/series", data={"action": "prepare", "picked": ["1"]})
+    state = client.app.state.comic
+    first, second = state.batch.all_jobs()
+    state.task, state.job = Task("Import dans la bibliothèque", finished=True), None
+    state.results = [Result(first, "imported", "importé", tmp_path / "a.cbz", "pipeline.imported"),
+                     Result(second, "skipped", "existe déjà", tmp_path / "b.cbz", "pipeline.exists")]
+    state.scans = [ScanResult("Kavita", "started"), ScanResult("Autre", "http", "401")]
+    r = client.get("/progress", headers={"Accept-Language": "en"})
+    assert "already exists" in r.text and "Kavita: scan started" in r.text and "Autre: scan failed (HTTP 401)" in r.text
+    assert "existe déjà" not in r.text and "scan lancé" not in r.text
+    r = client.get("/progress", headers={"Accept-Language": "fr"})
+    assert "existe déjà" in r.text and "Kavita : scan lancé" in r.text
+
+
+def test_background_task_keeps_the_language_of_its_request(tmp_path):
+    import time
+
+    client, _, _ = make(tmp_path)
+    state = client.app.state.comic
+    state.s.background = True
+    client.post("/open", data={"folder": "DC New 52"}, headers={"Accept-Language": "en-GB"})
+    deadline = time.time() + 5
+    while state.busy and time.time() < deadline:
+        time.sleep(0.01)
+    assert state.task.lang == "en" and state.task.title == "Scanning folder"
+    assert any("Scanning DC New 52" in line for line in state.task.log)
+    client.get("/series", headers={"Accept-Language": "fr-FR"})     # une requête française ne change pas la tâche
+    assert state.task.lang == "en" and any("Scanning DC New 52" in line for line in state.task.log)

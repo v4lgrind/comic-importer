@@ -2,56 +2,55 @@
 {% block body %}
 <h1>{{ group.label }}</h1>
 <div class="panel" style="display:grid;grid-template-columns:clamp(84px, 25vw, 150px) 1fr;gap:14px;align-items:start">
-  <figure><img class="cover" src="{{ file_cover(key, group, 0) }}" alt="Pochette de ton fichier" loading="lazy"><figcaption>Ton fichier</figcaption></figure>
+  <figure><img class="cover" src="{{ file_cover(key, group, 0) }}" alt="{{ t('review.cover_alt') }}" loading="lazy"><figcaption>{{ t("review.your_file") }}</figcaption></figure>
   <div style="min-width:0">
-    <p style="margin:0"><b>{{ group.files|length }} fichier{{ 's' if group.files|length > 1 }}</b>{% if kept %}, dont {{ kept }} déjà
-      identifié{{ 's' if kept > 1 }} par leurs tags (gardé{{ 's' if kept > 1 }} tel{{ 's' if kept > 1 }} quel{{ 's' if kept > 1 }}){% endif %}.</p>
+    <p style="margin:0"><b>{{ tn("review.files_count", group.files|length) }}</b>{% if kept %}{{ tn("review.kept_tags", kept) }}{% endif %}.</p>
     <p class="muted" style="margin:.3em 0 0;overflow-wrap:anywhere">{{ group.files[0].name }}</p>
-    {% if pending %}<p class="count" style="margin:.5em 0 0"><i class="dot pick"></i> encore {{ pending|length }} série{{ 's' if pending|length > 1 }} à choisir</p>{% endif %}
+    {% if pending %}<p class="count" style="margin:.5em 0 0"><i class="dot pick"></i> {{ tn("review.pending", pending|length) }}</p>{% endif %}
   </div>
 </div>
 
 {% macro edition(v) %}
   <div class="volume">
-    {% if v.cover_url %}<img class="cover" src="/cover/cv?url={{ v.cover_url|urlencode }}" alt="Couverture Comic Vine de {{ v.name }}" loading="lazy">
-    {% else %}<div class="cover nocv">{{ 'pas de couverture dans la GCD' if v.source == 'gcd' else 'pas de couverture' }}</div>{% endif %}
-    <div><b>{{ v.name }}</b><div class="meta">{{ v.start_year or "?" }} · {{ v.publisher or "?" }} · {{ v.count }} tome{{ 's' if v.count > 1 }}</div></div>
-    <a class="btn secondary small" href="/review/{{ key }}/issues?volume={{ v.ref }}">Choisir</a>
+    {% if v.cover_url %}<img class="cover" src="/cover/cv?url={{ v.cover_url|urlencode }}" alt="{{ t('review.cv_cover_alt', name=v.name) }}" loading="lazy">
+    {% else %}<div class="cover nocv">{{ t('review.nocv_gcd' if v.source == 'gcd' else 'review.nocv') }}</div>{% endif %}
+    <div><b>{{ v.name }}</b><div class="meta">{{ v.start_year or "?" }} · {{ v.publisher or "?" }} · {{ tn("review.issue_count", v.count) }}</div></div>
+    <a class="btn secondary small" href="/review/{{ key }}/issues?volume={{ v.ref }}">{{ t("review.choose") }}</a>
   </div>
 {% endmacro %}
-<h2>Trouver l'édition</h2>
+<h2>{{ t("review.find_edition") }}</h2>
 <form method="get" action="/review/{{ key }}" class="search" style="margin-bottom:8px">
-  <input type="search" name="q" value="{{ q }}" aria-label="Nom de la série à chercher" placeholder="Nom de la série">
-  <button>Chercher</button>
+  <input type="search" name="q" value="{{ q }}" aria-label="{{ t('review.search_aria') }}" placeholder="{{ t('review.search_placeholder') }}">
+  <button>{{ t("review.search") }}</button>
 </form>
 {% if state.batch.gcd %}
-<h2>Éditions françaises <span class="muted">— Grand Comics Database</span></h2>
-<p class="muted" style="margin:0 0 12px">Pas de couvertures dans cette base : vérifie le nom, l'année, l'éditeur et le nombre de tomes.</p>
+<h2>{{ t("review.french_editions") }} <span class="muted">— {{ t("review.gcd_name") }}</span></h2>
+<p class="muted" style="margin:0 0 12px">{{ t("review.gcd_note") }}</p>
 <div class="volumes">
-{% for v in gcd_volumes %}{{ edition(v) }}{% else %}<p class="muted">Aucune édition française à ce nom. Essaie un nom plus court (« Death Metal » plutôt que « Batman Death Metal T1 »).</p>{% endfor %}
+{% for v in gcd_volumes %}{{ edition(v) }}{% else %}<p class="muted">{{ t("review.gcd_empty") }}</p>{% endfor %}
 </div>
-<h2>Comic Vine</h2>
+<h2>{{ t("review.comicvine") }}</h2>
 {% endif %}
-<p class="muted" style="margin:0 0 12px">Compare les couvertures avec ton fichier, puis choisis l'édition.</p>
+<p class="muted" style="margin:0 0 12px">{{ t("review.compare_lead") }}</p>
 {% if error %}<p class="panel err">{{ error }}</p>{% endif %}
 <div class="volumes">
 {% for v in volumes %}{{ edition(v) }}
 {% else %}
-  {% if not error %}<p class="muted">Aucun résultat. Essaie un autre nom (sans le numéro, sans « Annual »…).</p>{% endif %}
+  {% if not error %}<p class="muted">{{ t("review.cv_empty") }}</p>{% endif %}
 {% endfor %}
 </div>
 
-<h2>Pas dans la liste ?</h2>
+<h2>{{ t("review.not_listed") }}</h2>
 <form method="get" action="/review/{{ key }}/issues" class="search" style="margin-bottom:8px">
-  <input type="text" name="volume" aria-label="Adresse de l'édition sur Comic Vine" placeholder="adresse ou n° 4050-xxxxx">
-  <button class="secondary">Utiliser</button>
+  <input type="text" name="volume" aria-label="{{ t('review.volume_aria') }}" placeholder="{{ t('review.volume_placeholder') }}">
+  <button class="secondary">{{ t("review.use") }}</button>
 </form>
-<p class="muted" style="margin:0 0 12px">Colle l'adresse de l'édition trouvée sur le site Comic Vine.</p>
+<p class="muted" style="margin:0 0 12px">{{ t("review.paste_lead") }}</p>
 
-<h2>Introuvable ?</h2>
+<h2>{{ t("review.not_found") }}</h2>
 <div class="actions" style="padding-top:0">
-  <a class="btn secondary" href="/review/{{ key }}/issues?volume=0">Importer sans métadonnées</a>
-  <form method="post" action="/review/{{ key }}/skip" style="display:flex"><button class="secondary" style="flex:1">Ne pas importer cette série</button></form>
+  <a class="btn secondary" href="/review/{{ key }}/issues?volume=0">{{ t("review.no_metadata") }}</a>
+  <form method="post" action="/review/{{ key }}/skip" style="display:flex"><button class="secondary" style="flex:1">{{ t("review.skip") }}</button></form>
 </div>
-<p class="muted" style="margin:0 0 24px">Sans base, tu indiques toi-même le numéro de chaque tome ; seuls la série, le numéro et le titre sont enregistrés.</p>
+<p class="muted" style="margin:0 0 24px">{{ t("review.no_db_lead") }}</p>
 {% endblock %}

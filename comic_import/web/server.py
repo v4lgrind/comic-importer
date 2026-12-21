@@ -23,18 +23,20 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup, escape
 from starlette.concurrency import run_in_threadpool
 
-from ..autoplan import first_file_cover, gcd_edition, split_tagged
+from ..autoplan import Edition, edition_label, first_file_cover, gcd_edition, split_tagged
 from ..batch import Batch
 from ..comicvine import ComicVineError, ComicVineRateLimited, Issue
 from ..config import CV_KEY_FILE, EXTENSIONS, JOURNAL, LIBRARY_DIR, SOURCES_DIR, WORK_DIR, save_cv_key
 from ..covers import CoverStore
 from ..grouping import Group, group_by_series, merge, normalize
+from ..i18n import LANGUAGES, current, negotiate, plural_form, reset_lang, set_lang, tr, translate, trn, use_lang
 from ..matching import associate
 from ..naming import sanitize
-from ..pipeline import Job, Result, gcd_jobs, jobs_from, run_batch
-from ..servers import Scanner, trigger_scans
+from ..pipeline import Job, Result, gcd_jobs, jobs_from, result_text, run_batch
+from ..servers import ScanResult, Scanner, scan_text, trigger_scans
 from ..sources import find_sources
 
 TEMPLATES = Jinja2Templates(directory=Path(__file__).parent / "templates")
@@ -66,7 +68,24 @@ def by_letter(items: list, name: Callable) -> list[tuple[str, list]]:
     for item in items:
         sections.setdefault(_letter(name(item)), []).append(item)
     return sorted(sections.items(), key=lambda kv: (kv[0] != "#", kv[0]))
-STATUS_FR = {"imported": "Importé", "skipped": "Ignoré", "error": "Erreur"}
+
+
+STATUSES = ("imported", "skipped", "error")
+
+
+def _add_vary(response: Response, *values: str) -> Response:
+    """La page dépend de la langue (cookie, en-tête) : un cache ne doit pas servir la mauvaise version."""
+    existing = [part.strip() for part in response.headers.get("vary", "").split(",") if part.strip()]
+    for value in values:
+        if value not in existing:
+            existing.append(value)
+    response.headers["Vary"] = ", ".join(existing)
+    return response
+
+
+def _safe_next(value: str) -> str:
+    """Retour après bascule de langue : chemin du site uniquement (jamais //ailleurs ni \\)."""
+    return value if re.fullmatch(r"/(?![/\\])[^\x00-\x1f]*", value) else "/"
 
 
 @dataclass
@@ -96,6 +115,7 @@ class Task:
     log: deque = field(default_factory=lambda: deque(maxlen=400))
     finished: bool = False
     error: str | None = None
+    lang: str = "fr"                 # langue de la requête qui a lancé la tâche
 
     @property
     def percent(self) -> int:
@@ -111,13 +131,14 @@ class State:
         self.batch: Batch | None = None
         self.task: Task | None = None
         self.results: list[Result] = []
-        self.scans: list[str] = []
+        self.scans: list[ScanResult] = []
         self.lang = "vo"                 # langue du dernier lot préparé : "vo" (Comic Vine) ou "vf" (GCD)
         self.job: str | None = None      # tâche en cours (« scan », « prepare », « import_all ») à reprendre au démarrage
+        self.ui_lang = "fr"              # langue de l'interface, pour reprendre une tâche dans la bonne langue
         self._save_lock = threading.Lock()
 
-    _SAVED = ("source", "groups", "done_groups", "batch", "task", "results", "scans", "lang", "job")
-    VERSION = 1   # à augmenter quand Batch, Group, Job, Result ou Task changent : l'ancien état sera ignoré
+    _SAVED = ("source", "groups", "done_groups", "batch", "task", "results", "scans", "lang", "job", "ui_lang")
+    VERSION = 2   # à augmenter quand Batch, Group, Job, Result ou Task changent : l'ancien état sera ignoré
 
     def save(self) -> None:
         """Accessoire : un échec (disque plein, droits) est signalé dans les logs, jamais remonté."""
@@ -171,10 +192,11 @@ class State:
         """Relance la tâche coupée par un redémarrage ; l'import saute les tomes déjà traités."""
         if self.job is None or self.s.cv is None:    # sans clé : reprise après sa saisie (/setup)
             return
-        title = self.task.title if self.task else "Reprise"
-        self.task = None
-        self.run(title, getattr(self, self.job))
-        self.task.log.appendleft("Reprise après un redémarrage du serveur.")
+        with use_lang(self.task.lang if self.task else self.ui_lang):
+            title = self.task.title if self.task else tr("task.resume")
+            self.task = None
+            self.run(title, getattr(self, self.job))
+            self.task.log.appendleft(tr("resume.after_restart"))
 
     @property
     def busy(self) -> bool:
@@ -182,20 +204,22 @@ class State:
 
     def run(self, title: str, work: Callable[[Task], None]) -> None:
         if self.busy:
-            raise HTTPException(409, "Une tâche est déjà en cours.")
-        task = self.task = Task(title)
+            raise HTTPException(409, tr("err.task_running"))
+        task = self.task = Task(title, lang=self.ui_lang)
         self.job = work.__name__
+        lang = task.lang
         self.save()
 
         def target():
-            try:
-                work(task)
-            except Exception as e:  # la page affiche l'erreur au lieu de laisser la tâche « en cours »
-                task.error = str(e) or type(e).__name__
-            finally:
-                task.finished = True
-                self.job = None
-                self.save()
+            with use_lang(lang):     # une tâche de fond garde la langue de la requête qui l'a lancée
+                try:
+                    work(task)
+                except Exception as e:  # la page affiche l'erreur au lieu de laisser la tâche « en cours »
+                    task.error = str(e) or type(e).__name__
+                finally:
+                    task.finished = True
+                    self.job = None
+                    self.save()
 
         if self.s.background:
             threading.Thread(target=target, daemon=True).start()
@@ -205,12 +229,12 @@ class State:
     # --- tâches ---
 
     def scan(self, task: Task) -> None:
-        task.log.append(f"Analyse de {self.source.name}…")
+        task.log.append(tr("scan.analyzing", name=self.source.name))
         # la racine des téléchargements : ses seuls fichiers, les sous-dossiers sont des packs à part
         sources = find_sources([self.source], self.s.journal, recursive=self.source != self.s.sources_root.resolve())
         self.groups = group_by_series([f.path for f in sources if not f.imported])
         self.done_groups = group_by_series([f.path for f in sources if f.imported])
-        task.log.append(f"{len(sources)} fichiers, {len(self.groups)} séries à importer.")
+        task.log.append(f"{trn('scan.files', len(sources))}, {trn('scan.series_to_import', len(self.groups))}.")
 
     def prepare(self, task: Task) -> None:
         task.total = len(self.batch.groups)
@@ -228,14 +252,15 @@ class State:
         def progress(i: int, total: int, r: Result) -> None:
             self.results.append(r)
             task.done = len(self.results)
-            task.log.append(f"{STATUS_FR[r.status]} : {r.job.src.name} — {r.message}")
+            task.log.append(tr("import.log", status=tr(f"status.{r.status}"), name=r.job.src.name,
+                               message=result_text(current(), r)))
             self.save()
 
         self.s.runner([j for j in jobs if j.src not in done], self.s.library, self.s.workdir, self.s.journal,
                       self.s.api_key, on_progress=progress, on_wait=task.log.append)
         if any(r.status == "imported" for r in self.results):
             self.scans = trigger_scans(self.s.scanners)
-            task.log.extend(self.scans)
+            task.log.extend(scan_text(current(), scan) for scan in self.scans)
 
 
 def _volume_id(value: str) -> int:
@@ -258,8 +283,8 @@ def _jpeg(img) -> Response:
     return Response(buf.getvalue(), media_type="image/jpeg", headers={"Cache-Control": "max-age=86400"})
 
 
-def _folders(root: Path) -> list[tuple[str, str, Path]]:
-    """(valeur envoyée à /open, libellé, chemin) : les packs, plus « . » s'il y a des fichiers à la racine."""
+def _folders(root: Path) -> list[tuple[str, str | None, Path]]:
+    """(valeur envoyée à /open, libellé, chemin) : les packs, plus « . » (libellé None) s'il y a des fichiers à la racine."""
     try:
         entries = [p for p in root.iterdir() if not p.name.startswith(".")]
     except OSError:
@@ -267,7 +292,7 @@ def _folders(root: Path) -> list[tuple[str, str, Path]]:
     dirs = sorted((p for p in entries if p.is_dir()), key=lambda p: p.stat().st_mtime, reverse=True)
     folders = [(p.name, p.name, p) for p in dirs]
     if any(p.is_file() and p.suffix.lower() in EXTENSIONS for p in entries):
-        folders.insert(0, (".", "Fichiers à la racine", root))
+        folders.insert(0, (".", None, root))
     return folders
 
 
@@ -278,20 +303,55 @@ def create_app(settings: Settings) -> FastAPI:
     state.load()
 
     def page(request: Request, name: str, **ctx) -> HTMLResponse:
-        return TEMPLATES.TemplateResponse(request, name, {"state": state, **ctx})
+        lang = request.state.lang
+        # textes du catalogue sûrs (apostrophes et guillemets gardés tels quels), valeurs insérées échappées
+        def t(key: str, **kw) -> Markup:
+            text = Markup(translate(lang, key))
+            return text.format(**{k: escape(v) for k, v in kw.items()}) if kw else text
+
+        def tn(key: str, n: int, **kw) -> Markup:
+            return t(f"{key}.{plural_form(lang, n)}", n=n, **kw)
+
+        return TEMPLATES.TemplateResponse(request, name, {
+            "state": state, "lang": lang, "t": t, "tn": tn,
+            "edition_label": lambda ed: edition_label(lang, ed),
+            "result_text": lambda r: result_text(lang, r),
+            "scan_text": lambda scan: scan_text(lang, scan),
+            **ctx})
 
     def back(url: str) -> RedirectResponse:
         return RedirectResponse(url, status_code=303)
 
     @app.middleware("http")
     async def need_key(request: Request, call_next):
-        if settings.cv is None and not request.url.path.startswith(("/setup", "/static/")):
-            return back("/setup")
-        if request.method == "POST" and state.busy and request.url.path != "/setup":
-            return back("/progress")     # rien ne change pendant une tâche : l'état enregistré reste cohérent
-        response = await call_next(request)
-        if request.method == "POST":     # tout choix de l'utilisateur est gardé sur disque
-            await run_in_threadpool(state.save)
+        lang = request.cookies.get("lang")
+        if lang not in LANGUAGES:
+            lang = negotiate(request.headers.get("accept-language"))
+        request.state.lang = lang
+        state.ui_lang = lang
+        token = set_lang(lang)
+        try:
+            if settings.cv is None and not request.url.path.startswith(("/setup", "/static/", "/lang/")):
+                return _add_vary(back("/setup"), "Cookie", "Accept-Language")
+            if (request.method == "POST" and state.busy and request.url.path != "/setup"
+                    and not request.url.path.startswith("/lang/")):
+                # rien ne change pendant une tâche : l'état enregistré reste cohérent
+                return _add_vary(back("/progress"), "Cookie", "Accept-Language")
+            response = await call_next(request)
+            if request.method == "POST":     # tout choix de l'utilisateur est gardé sur disque
+                await run_in_threadpool(state.save)
+            return _add_vary(response, "Cookie", "Accept-Language")
+        finally:
+            reset_lang(token)
+
+    @app.post("/lang/{code}")
+    def switch_language(request: Request, code: str, next: str = Form("/")):
+        if code not in LANGUAGES:
+            raise HTTPException(404)
+        state.ui_lang = code
+        response = back(_safe_next(next))
+        response.set_cookie("lang", code, max_age=365 * 24 * 3600, path="/", samesite="lax",
+                            httponly=True, secure=request.url.scheme == "https")
         return response
 
     @app.get("/setup", response_class=HTMLResponse)
@@ -304,7 +364,7 @@ def create_app(settings: Settings) -> FastAPI:
             return back("/")
         key = key.strip()
         if not key:
-            return page(request, "setup.html", error="Colle ta clé Comic Vine.")
+            return page(request, "setup.html", error=tr("setup.blank_key"))
         cv = settings.cv_factory(key)
         try:
             cv.check_key()
@@ -321,7 +381,8 @@ def create_app(settings: Settings) -> FastAPI:
 
     @app.get("/", response_class=HTMLResponse)
     def folders(request: Request):
-        folders = [(value, label, time.strftime("%d/%m/%Y", time.localtime(p.stat().st_mtime)))
+        folders = [(value, tr("folders.root") if label is None else label,
+                    time.strftime("%d/%m/%Y", time.localtime(p.stat().st_mtime)))
                    for value, label, p in _folders(settings.sources_root)]
         return page(request, "folders.html", folders=folders)
 
@@ -330,9 +391,9 @@ def create_app(settings: Settings) -> FastAPI:
         root = settings.sources_root.resolve()
         path = (root / folder).resolve()
         if path != root and path.parent != root or not path.is_dir():
-            raise HTTPException(400, "Dossier inconnu.")
+            raise HTTPException(400, tr("err.unknown_folder"))
         state.source, state.batch, state.results, state.scans = path, None, [], []
-        state.run("Analyse du dossier", state.scan)
+        state.run(tr("task.scan"), state.scan)
         return back("/series")
 
     @app.get("/series", response_class=HTMLResponse)
@@ -353,7 +414,7 @@ def create_app(settings: Settings) -> FastAPI:
             state.lang = "vf" if lang == "vf" and settings.gcd is not None else "vo"
             gcd = settings.gcd if state.lang == "vf" else None
             state.batch = Batch([state.groups[n] for n in picked], settings.cv, settings.sleep, gcd)
-            state.run("Recherche des correspondances " + ("GCD (VF)" if gcd else "Comic Vine"), state.prepare)
+            state.run(tr("task.prepare_gcd" if gcd else "task.prepare_cv"), state.prepare)
             return back("/prepare")
         return back("/series")
 
@@ -374,7 +435,8 @@ def create_app(settings: Settings) -> FastAPI:
             job = next((j for j in b.jobs[k] if j.src == b.groups[k].files[0]), None)
             return job.number if job and job.issue_id else None
 
-        rows = [(k, b.jobs[k][0].series if b.jobs[k] else b.groups[k].label, b.editions.get(k, ""), len(b.jobs[k]),
+        rows = [(k, b.jobs[k][0].series if b.jobs[k] else b.groups[k].label,
+                 b.editions.get(k) or Edition("none"), len(b.jobs[k]),
                  b.covers.get(k), first_number(k)) for k in sorted(b.jobs)]
         jobs = b.all_jobs()
         return page(request, "recap.html", rows=rows, sections=by_letter(rows, lambda r: r[1]), total=len(jobs), kept=sum(j.keep_info for j in jobs),
@@ -386,19 +448,19 @@ def create_app(settings: Settings) -> FastAPI:
         if state.batch is None or not state.batch.all_jobs():
             return back("/recap")
         state.results = []
-        state.run("Import dans la bibliothèque", state.import_all)
+        state.run(tr("task.import"), state.import_all)
         return back("/progress")
 
     @app.get("/progress", response_class=HTMLResponse)
     def progress(request: Request):
-        counts = {s: sum(r.status == s for r in state.results) for s in STATUS_FR}
-        return page(request, "progress.html", counts=counts, status_fr=STATUS_FR)
+        counts = {s: sum(r.status == s for r in state.results) for s in STATUSES}
+        return page(request, "progress.html", counts=counts)
 
     # --- vérification à la main d'une série ---
 
     def group_of(key: int) -> Group:
         if state.batch is None or not 0 <= key < len(state.batch.groups):
-            raise HTTPException(404, "Série inconnue.")
+            raise HTTPException(404, tr("err.unknown_series"))
         return state.batch.groups[key]
 
     def after_review() -> RedirectResponse:
@@ -426,13 +488,13 @@ def create_app(settings: Settings) -> FastAPI:
         source, volume_id = _volume_ref(ref)
         db = settings.gcd if source == "gcd" else settings.cv
         if db is None:
-            raise HTTPException(404, "Base GCD absente.")
+            raise HTTPException(404, tr("err.gcd_missing"))
         vol, issues = None, []
         if volume_id:
             try:
                 vol, issues = db.volume(volume_id), db.issues(volume_id)
             except LookupError:
-                raise HTTPException(404, "Série GCD inconnue.")
+                raise HTTPException(404, tr("err.gcd_unknown_series"))
         return vol, issues, associate(rest, issues)
 
     @app.get("/review/{key}/issues", response_class=HTMLResponse)
@@ -473,7 +535,7 @@ def create_app(settings: Settings) -> FastAPI:
         form = await request.form()
         series = str(form.get("series", "")).strip()
         if not sanitize(series):
-            raise HTTPException(400, "Nom de série vide.")
+            raise HTTPException(400, tr("err.empty_series_name"))
         vol, issues, assignments = assignments_for(group, str(form.get("volume", "0")))
         by_id = {i.id: i for i in issues}
         elsewhere: list[Job] = []        # tomes liés à une autre série Comic Vine (ex. #0 Free Comic Book Day)
@@ -482,7 +544,7 @@ def create_app(settings: Settings) -> FastAPI:
                 # numéro du fichier (modifiable) : un « #1 » d'une autre série n'écrase pas le T01 de celle-ci
                 number = str(form.get(f"othernum_{n}", "")).strip()
                 if not other.isdecimal() or number and not number.isdecimal():
-                    raise HTTPException(400, "Tome lié invalide.")
+                    raise HTTPException(400, tr("err.bad_linked_issue"))
                 title = str(form.get(f"othername_{n}", "")).strip() or a.parsed.title
                 elsewhere.append(Job(a.src, series, int(number) if number else None, title, int(other), elsewhere=True))
                 a.issue = Issue(int(other), "", title, str(form.get(f"othercover_{n}", "")) or None)  # couverture du bilan
@@ -495,11 +557,14 @@ def create_app(settings: Settings) -> FastAPI:
         rest = [a for a in assignments if a.src not in linked]
         if vol and vol.source == "gcd":
             jobs, edition = gcd_jobs(rest, series, settings.gcd), gcd_edition(vol)
+        elif vol:
+            jobs, edition = jobs_from(rest, series), Edition("cv", vol.name, vol.start_year, vol.publisher,
+                                                             from_tags=not vol.start_year)
         else:
-            jobs, edition = jobs_from(rest, series), f"{vol.name} ({vol.start_year})" if vol else "sans Comic Vine"
+            jobs, edition = jobs_from(rest, series), Edition("none")
         taken = Counter(j.number for j in jobs + elsewhere if j.number is not None)
         if clash := sorted({j.number for j in elsewhere if j.number is not None and taken[j.number] > 1}):
-            raise HTTPException(400, f"Le numéro T{clash[0]:02d} est déjà pris dans la série : change le numéro du tome lié.")
+            raise HTTPException(400, tr("err.duplicate_number", number=f"T{clash[0]:02d}"))
         jobs = sorted(jobs + elsewhere, key=lambda j: group.files.index(j.src))
         state.batch.validate(key, series, jobs, edition, first_file_cover(group, assignments, vol))
         return after_review()
