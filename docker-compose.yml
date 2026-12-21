@@ -1,8 +1,7 @@
-# Generic example: copy .env.example to .env, fill it in, then `docker compose up -d --build`.
+# Copy .env.example to .env, fill it in, then `docker compose up -d`. Update: `docker compose pull && docker compose up -d`.
 services:
   comic-import:
-    build: .
-    image: comic-import-web:local
+    image: ghcr.io/v4lgrind/comic-importer:latest   # or a fixed version, e.g. :0.2.0
     restart: unless-stopped
     environment:
       PUID: ${PUID:-1000}                             # user that owns the library and ./data (`id -u`)

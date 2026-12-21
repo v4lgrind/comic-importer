@@ -30,14 +30,17 @@ network. The interface is in French.
 
 ## Run it with Docker
 
+No need to clone or build: the image is published on GitHub (`ghcr.io/v4lgrind/comic-importer`).
+
 ```sh
-git clone https://github.com/v4lgrind/ComicImporter.git
-cd ComicImporter
-cp .env.example .env    # then fill it in
-docker compose up -d --build
+mkdir comic-importer && cd comic-importer
+curl -fsSLO https://raw.githubusercontent.com/v4lgrind/comic-importer/main/docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/v4lgrind/comic-importer/main/.env.example -o .env
+nano .env               # your folders, PUID/PGID; the Comic Vine key can be entered in the app instead
+docker compose up -d
 ```
 
-Open `http://<server>:8095`.
+Open `http://<server>:8095`. To update: `docker compose pull && docker compose up -d`.
 
 > **There is no login.** Keep it on your LAN or behind a VPN and never expose it to the Internet.
 > By default it only listens on `127.0.0.1`; set `BIND` in `.env` (e.g. `192.168.1.10:8095`).
@@ -87,7 +90,11 @@ python3 -m venv .venv
 .venv/bin/pip install -e '.[web,dev]'
 .venv/bin/pytest                       # the one test that calls Comic Vine runs with: -m network
 COMICVINE_API_KEY=… COMIC_IMPORT_SOURCES=… COMIC_IMPORT_LIBRARY=… .venv/bin/comic-import-web
+docker build -t ghcr.io/v4lgrind/comic-importer:latest .   # the image used by docker-compose.yml, built locally
 ```
+
+Every push and pull request runs the tests inside the image (GitHub Actions, `.github/workflows/docker.yml`).
+Merging to `main` publishes `latest`; pushing a tag `v1.2.3` publishes `1.2.3` and `1.2`.
 
 Tests that build `.cb7` archives need `7zz` on the `PATH` (or in `.tools/7zz`). Tagging from Comic Vine
 needs `comictagger` on the `PATH`; the Docker image has both.
