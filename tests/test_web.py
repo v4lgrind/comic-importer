@@ -187,3 +187,26 @@ def test_vo_pack_never_touches_the_gcd(tmp_path, gcd_db):
     client, _ = _ready_for_review(tmp_path)
     client.app.state.comic.s.gcd = GCD(gcd_db)
     assert "Éditions françaises" not in client.get("/review/0").text
+
+
+class CheckedCV(CV):
+    def __init__(self, key): self.key = key
+    def check_key(self):
+        from comic_import.comicvine import ComicVineError
+        if self.key != "GOOD": raise ComicVineError("Clé Comic Vine refusée")
+
+
+def test_without_key_every_page_asks_for_it_then_works(tmp_path):
+    client, _, _ = make(tmp_path)
+    s = client.app.state.comic.s
+    s.cv, s.api_key, s.cv_factory, s.key_file = None, "", CheckedCV, tmp_path / "conf" / "key"
+    r = client.get("/")
+    assert r.url.path == "/setup" and "comicvine.gamespot.com/api" in r.text
+    assert client.get("/static/fonts/fonts.css").status_code == 200
+    assert client.post("/open", data={"folder": "DC New 52"}).url.path == "/setup"
+    r = client.post("/setup", data={"key": "BAD"})
+    assert "refusée" in r.text and not s.key_file.exists() and s.cv is None
+    r = client.post("/setup", data={"key": " GOOD "})
+    assert r.url.path == "/" and "DC New 52" in r.text
+    assert s.key_file.read_text() == "GOOD" and s.api_key == "GOOD" and s.cv.key == "GOOD"
+    assert client.get("/setup").url.path == "/"          # clé en place : plus de page de réglage

@@ -24,8 +24,8 @@ from fastapi.templating import Jinja2Templates
 
 from ..autoplan import first_file_cover, gcd_edition, split_tagged
 from ..batch import Batch
-from ..comicvine import ComicVineError
-from ..config import JOURNAL, LIBRARY_DIR, SOURCES_DIR, WORK_DIR
+from ..comicvine import ComicVineError, ComicVineRateLimited
+from ..config import CV_KEY_FILE, JOURNAL, LIBRARY_DIR, SOURCES_DIR, WORK_DIR, save_cv_key
 from ..covers import CoverStore
 from ..grouping import Group, group_by_series, merge, normalize
 from ..matching import associate
@@ -69,8 +69,10 @@ STATUS_FR = {"imported": "Importé", "skipped": "Ignoré", "error": "Erreur"}
 @dataclass
 class Settings:
     sources_root: Path
-    cv: object
+    cv: object | None                # None tant que la clé Comic Vine n'est pas saisie (page /setup)
     api_key: str
+    cv_factory: Callable[[str], object] | None = None   # clé -> client Comic Vine
+    key_file: Path = CV_KEY_FILE
     library: Path = LIBRARY_DIR
     workdir: Path = WORK_DIR
     journal: Path = JOURNAL
@@ -200,6 +202,30 @@ def create_app(settings: Settings) -> FastAPI:
 
     def back(url: str) -> RedirectResponse:
         return RedirectResponse(url, status_code=303)
+
+    @app.middleware("http")
+    async def need_key(request: Request, call_next):
+        if settings.cv is None and not request.url.path.startswith(("/setup", "/static/")):
+            return back("/setup")
+        return await call_next(request)
+
+    @app.get("/setup", response_class=HTMLResponse)
+    def setup(request: Request):
+        return back("/") if settings.cv is not None else page(request, "setup.html", error=None)
+
+    @app.post("/setup", response_class=HTMLResponse)
+    def setup_save(request: Request, key: str = Form("")):
+        key = key.strip()
+        cv = settings.cv_factory(key)
+        try:
+            cv.check_key()
+        except ComicVineRateLimited:
+            pass                     # quota atteint : la clé est donc reconnue
+        except ComicVineError as e:
+            return page(request, "setup.html", error=str(e))
+        save_cv_key(settings.key_file, key)
+        settings.cv, settings.api_key = cv, key
+        return back("/")
 
     @app.get("/", response_class=HTMLResponse)
     def folders(request: Request):
@@ -383,7 +409,10 @@ def main() -> None:
 
     key = read_cv_key()
     dump = latest_dump(GCD_DIR)
-    settings = Settings(sources_root=SOURCES_DIR,
-                        cv=ComicVine(key, cache_file=CV_CACHE), api_key=key, scanners=default_scanners(),
+    def comicvine(k: str) -> ComicVine:
+        return ComicVine(k, cache_file=CV_CACHE)
+
+    settings = Settings(sources_root=SOURCES_DIR, cv=comicvine(key) if key else None, api_key=key,
+                        cv_factory=comicvine, scanners=default_scanners(),
                         covers=CoverStore(COVER_CACHE), gcd=GCD(dump) if dump else None)
     uvicorn.run(create_app(settings), host=os.environ.get("HOST", "0.0.0.0"), port=int(os.environ.get("PORT", "8095")))

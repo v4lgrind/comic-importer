@@ -108,6 +108,11 @@ class ComicVine:
         self._save()
         return data
 
+    def check_key(self) -> None:
+        """Vraie requête, jamais servie par le cache (sa clé n'inclut pas la clé API) : ComicVineError si refusée."""
+        self._cache.pop(json.dumps(["/types/", []]), None)
+        self._get("/types/")
+
     def search_volumes(self, query: str) -> list[Volume]:
         fields = _VOLUME_FIELDS
         try:
