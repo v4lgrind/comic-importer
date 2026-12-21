@@ -21,6 +21,8 @@ if not SEVEN_ZIP.exists() and shutil.which("7zz"):
     SEVEN_ZIP = Path(shutil.which("7zz"))
 # état persistant sous HOME (/data dans le conteneur)
 JOURNAL = Path.home() / ".local" / "state" / "comic-import" / "imported.jsonl"
+# lot en cours (séries, choix faits à la main, avancement) : survit à un redémarrage du conteneur
+STATE_FILE = Path.home() / ".local" / "state" / "comic-import" / "state.pickle"
 CV_CACHE = Path.home() / ".cache" / "comic-import" / "comicvine.json"
 COVER_CACHE = Path.home() / ".cache" / "comic-import" / "covers"
 # conversion d'un tome à la fois avant copie dans la bibliothèque

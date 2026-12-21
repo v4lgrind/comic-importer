@@ -8,6 +8,7 @@ import hashlib
 import io
 import mimetypes
 import os
+import pickle
 import re
 import threading
 import time
@@ -73,6 +74,7 @@ class Settings:
     api_key: str
     cv_factory: Callable[[str], object] | None = None   # clé -> client Comic Vine
     key_file: Path = CV_KEY_FILE
+    state_file: Path | None = None   # où garder le lot entre deux démarrages (None : en mémoire seulement)
     library: Path = LIBRARY_DIR
     workdir: Path = WORK_DIR
     journal: Path = JOURNAL
@@ -109,6 +111,50 @@ class State:
         self.results: list[Result] = []
         self.scans: list[str] = []
         self.lang = "vo"                 # langue du dernier lot préparé : "vo" (Comic Vine) ou "vf" (GCD)
+        self.job: str | None = None      # tâche en cours (« scan », « prepare », « import_all ») à reprendre au démarrage
+        self._save_lock = threading.Lock()
+
+    _SAVED = ("source", "groups", "done_groups", "batch", "task", "results", "scans", "lang", "job")
+
+    def save(self) -> None:
+        path = self.s.state_file
+        if path is None:
+            return
+        with self._save_lock:
+            try:
+                data = pickle.dumps({k: getattr(self, k) for k in self._SAVED})
+            except RuntimeError as e:    # lot modifié pendant la copie par l'autre thread : la sauvegarde suivante suffira
+                print(f"état non enregistré : {e}")
+                return
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_bytes(data)
+            os.replace(tmp, path)
+
+    def load(self) -> None:
+        path = self.s.state_file
+        if path is None or not path.exists():
+            return
+        try:
+            data = pickle.loads(path.read_bytes())   # fichier écrit par l'app elle-même, dans son dossier data
+        except Exception as e:           # format d'une ancienne version : on repart d'un état vide
+            print(f"état précédent illisible, ignoré : {e}")
+            return
+        for k in self._SAVED:
+            if k in data:
+                setattr(self, k, data[k])
+        if self.batch is not None:
+            self.batch.cv, self.batch.sleep = self.s.cv, self.s.sleep
+            self.batch.gcd = self.s.gcd if self.lang == "vf" else None
+
+    def resume(self) -> None:
+        """Relance la tâche coupée par un redémarrage ; l'import saute les tomes déjà traités."""
+        if self.job is None or self.s.cv is None:    # sans clé : reprise après sa saisie (/setup)
+            return
+        title = self.task.title if self.task else "Reprise"
+        self.task = None
+        self.run(title, getattr(self, self.job))
+        self.task.log.appendleft("Reprise après un redémarrage du serveur.")
 
     @property
     def busy(self) -> bool:
@@ -118,6 +164,8 @@ class State:
         if self.busy:
             raise HTTPException(409, "Une tâche est déjà en cours.")
         task = self.task = Task(title)
+        self.job = work.__name__
+        self.save()
 
         def target():
             try:
@@ -126,6 +174,8 @@ class State:
                 task.error = str(e) or type(e).__name__
             finally:
                 task.finished = True
+                self.job = None
+                self.save()
 
         if self.s.background:
             threading.Thread(target=target, daemon=True).start()
@@ -151,14 +201,17 @@ class State:
 
     def import_all(self, task: Task) -> None:
         jobs = self.batch.all_jobs()
-        task.total = len(jobs)
+        done = {r.job.src for r in self.results}     # reprise : tomes déjà traités avant le redémarrage
+        task.total, task.done = len(jobs), len(self.results)
 
         def progress(i: int, total: int, r: Result) -> None:
-            task.done = i
+            self.results.append(r)
+            task.done = len(self.results)
             task.log.append(f"{STATUS_FR[r.status]} : {r.job.src.name} — {r.message}")
+            self.save()
 
-        self.results = self.s.runner(jobs, self.s.library, self.s.workdir, self.s.journal, self.s.api_key,
-                                     on_progress=progress, on_wait=task.log.append)
+        self.s.runner([j for j in jobs if j.src not in done], self.s.library, self.s.workdir, self.s.journal,
+                      self.s.api_key, on_progress=progress, on_wait=task.log.append)
         if any(r.status == "imported" for r in self.results):
             self.scans = trigger_scans(self.s.scanners)
             task.log.extend(self.scans)
@@ -196,6 +249,7 @@ def create_app(settings: Settings) -> FastAPI:
     app = FastAPI(title="comic-import", docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
     state = app.state.comic = State(settings)
+    state.load()
 
     def page(request: Request, name: str, **ctx) -> HTMLResponse:
         return TEMPLATES.TemplateResponse(request, name, {"state": state, **ctx})
@@ -207,7 +261,10 @@ def create_app(settings: Settings) -> FastAPI:
     async def need_key(request: Request, call_next):
         if settings.cv is None and not request.url.path.startswith(("/setup", "/static/")):
             return back("/setup")
-        return await call_next(request)
+        response = await call_next(request)
+        if request.method == "POST":     # tout choix de l'utilisateur est gardé sur disque
+            state.save()
+        return response
 
     @app.get("/setup", response_class=HTMLResponse)
     def setup(request: Request):
@@ -229,6 +286,9 @@ def create_app(settings: Settings) -> FastAPI:
             return page(request, "setup.html", error=str(e))
         save_cv_key(settings.key_file, key)
         settings.cv, settings.api_key = cv, key
+        if state.batch is not None:
+            state.batch.cv = cv
+        state.resume()
         return back("/")
 
     @app.get("/", response_class=HTMLResponse)
@@ -295,6 +355,7 @@ def create_app(settings: Settings) -> FastAPI:
     def start_import():
         if state.batch is None or not state.batch.all_jobs():
             return back("/recap")
+        state.results = []
         state.run("Import dans la bibliothèque", state.import_all)
         return back("/progress")
 
@@ -400,6 +461,7 @@ def create_app(settings: Settings) -> FastAPI:
             raise HTTPException(404)
         return _jpeg(settings.covers.comicvine(url))
 
+    state.resume()
     return app
 
 
@@ -407,7 +469,7 @@ def main() -> None:
     import uvicorn
 
     from ..comicvine import ComicVine
-    from ..config import COVER_CACHE, CV_CACHE, GCD_DIR, read_cv_key
+    from ..config import COVER_CACHE, CV_CACHE, GCD_DIR, STATE_FILE, read_cv_key
     from ..gcd import GCD, latest_dump
     from ..servers import default_scanners
 
@@ -417,6 +479,6 @@ def main() -> None:
         return ComicVine(k, cache_file=CV_CACHE)
 
     settings = Settings(sources_root=SOURCES_DIR, cv=comicvine(key) if key else None, api_key=key,
-                        cv_factory=comicvine, scanners=default_scanners(),
+                        cv_factory=comicvine, scanners=default_scanners(), state_file=STATE_FILE,
                         covers=CoverStore(COVER_CACHE), gcd=GCD(dump) if dump else None)
     uvicorn.run(create_app(settings), host=os.environ.get("HOST", "0.0.0.0"), port=int(os.environ.get("PORT", "8095")))
