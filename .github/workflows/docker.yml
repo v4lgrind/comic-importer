@@ -5,8 +5,12 @@ name: Docker image
 on:
   push:
     branches: [main]
-    tags: ["v*"]
+    tags: ["v*.*.*"]
   pull_request:
+
+concurrency:             # two merges close together: the newest one publishes `latest`
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -30,8 +34,8 @@ jobs:
 
       - name: Tests
         run: >
-          docker run --rm -u 0 -v "$PWD/tests:/app/tests:ro" --entrypoint sh comic-import-web:ci
-          -c "pip install -q pytest img2pdf && cd /app && python -m pytest -q -p no:cacheprovider tests"
+          docker run --rm -v "$PWD/tests:/app/tests:ro" --entrypoint sh comic-import-web:ci
+          -c "pip install -q '/app[dev]' && cd /app && python -m pytest -q -p no:cacheprovider tests"
 
       - name: Runs as PUID/PGID
         run: >

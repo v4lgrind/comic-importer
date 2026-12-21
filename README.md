@@ -93,8 +93,10 @@ COMICVINE_API_KEY=… COMIC_IMPORT_SOURCES=… COMIC_IMPORT_LIBRARY=… .venv/bi
 docker build -t ghcr.io/v4lgrind/comic-importer:latest .   # the image used by docker-compose.yml, built locally
 ```
 
-Every push and pull request runs the tests inside the image (GitHub Actions, `.github/workflows/docker.yml`).
-Merging to `main` publishes `latest`; pushing a tag `v1.2.3` publishes `1.2.3` and `1.2`.
+Pull requests, pushes to `main` and `v1.2.3` tags run the tests inside the image (GitHub Actions,
+`.github/workflows/docker.yml`). Merging to `main` publishes `latest`; pushing a tag `v1.2.3` publishes `1.2.3`
+and `1.2` (keep `version` in `pyproject.toml` in step). When `Batch`, `Group`, `Job`, `Result` or `Task` change,
+bump `State.VERSION` in `web/server.py`: the state saved by the previous image is then ignored instead of misread.
 
 Tests that build `.cb7` archives need `7zz` on the `PATH` (or in `.tools/7zz`). Tagging from Comic Vine
 needs `comictagger` on the `PATH`; the Docker image has both.
