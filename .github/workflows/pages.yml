@@ -24,7 +24,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/configure-pages@v6   # Pages réglé sur « GitHub Actions » dans les paramètres du dépôt
+      - uses: actions/configure-pages@v6   # needs Settings > Pages > Source: GitHub Actions
       - name: Assemble the site
         run: |
           mkdir _site

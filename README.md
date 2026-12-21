@@ -1,11 +1,31 @@
-# ComicImporter
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+    <img src="docs/assets/logo-light.svg" alt="ComicImporter" width="420">
+  </picture>
+</p>
 
-A small self-hosted web app that imports downloaded comic packs into a [Kavita](https://www.kavitareader.com/)
-library: it groups the files of a pack by series, finds the matching edition, converts everything to CBZ,
+<p align="center"><b>Your comic packs, filed like a long box.</b><br>
+A small self-hosted web app that imports downloaded comic packs into a <a href="https://www.kavitareader.com/">Kavita</a> library.</p>
+
+<p align="center">
+  <a href="https://github.com/v4lgrind/comic-importer/actions/workflows/docker.yml"><img src="https://github.com/v4lgrind/comic-importer/actions/workflows/docker.yml/badge.svg" alt="Docker image build"></a>
+  <a href="https://github.com/v4lgrind/comic-importer/pkgs/container/comic-importer"><img src="https://img.shields.io/badge/image-ghcr.io-141414?logo=docker&logoColor=white" alt="Image on GHCR"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-141414" alt="MIT license"></a>
+  <a href="https://v4lgrind.github.io/comic-importer/"><img src="https://img.shields.io/badge/project%20page-v4lgrind.github.io-141414" alt="Project page"></a>
+</p>
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screens/series-dark.png"><img src="docs/assets/screens/series-light.png" alt="Series of a pack, filed behind A to Z dividers" width="240"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screens/recap-dark.png"><img src="docs/assets/screens/recap-light.png" alt="Review page: your file's cover next to the matched cover" width="240"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screens/review-dark.png"><img src="docs/assets/screens/review-light.png" alt="Picking an edition by comparing covers" width="240"></picture>
+</p>
+
+ComicImporter groups the files of a pack by series, finds the matching edition, converts everything to CBZ,
 writes `ComicInfo.xml`, files each issue as `Series/Series - T01 - Title.cbz`, then asks Kavita to rescan.
 
 Built for packs of hundreds of series (think "all of DC's New 52"), used from a phone over the local
-network. The interface is in French.
+network. The interface is in French. Screenshots show a fictional demo pack.
 
 ## What it does
 
@@ -104,6 +124,10 @@ needs `comictagger` on the `PATH`; the Docker image has both.
 Code layout (`comic_import/`): `grouping` (series detection), `parsing` (file names), `autoplan`
 (automatic matching), `comicvine` and `gcd` (metadata sources), `pipeline` (convert, tag, file),
 `web/` (FastAPI + Jinja templates). The visual design is described in [`DESIGN.md`](DESIGN.md).
+
+The project page is `docs/index.html`, published by `.github/workflows/pages.yml`. To refresh the screenshots
+(fictional pack, simulated Comic Vine, no network):
+`uv run --with-editable '.[web]' --with playwright python docs/screenshots.py`.
 
 ## Credits
 
