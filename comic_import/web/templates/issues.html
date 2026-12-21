@@ -12,7 +12,7 @@
   <div class="panel"><label class="field">Nom de la série (dossier et fichiers)<input type="text" name="series" value="{{ series }}"></label></div>
   <ul class="slot" style="border-top:1px solid var(--line);border-radius:4px">
   {% for n, i, a in rows %}
-    <li style="padding:14px">
+    <li style="padding:14px" data-n="{{ n }}">
       <div class="pair">
         <figure><img class="cover" src="{{ file_cover(key, group, i) }}" alt="Pochette de ton fichier" loading="lazy">
           <figcaption><b>Ton fichier</b><br>{{ a.src.name }}</figcaption></figure>
@@ -30,6 +30,18 @@
       {% else %}
       <label class="field">Numéro du tome (vide = one-shot)<input type="number" name="number_{{ n }}" value="{{ a.parsed.number if a.parsed.number is not none else '' }}"></label>
       {% endif %}
+      {# tome pris dans une autre série Comic Vine (ex. #0 Free Comic Book Day) : rangé dans celle-ci, avec le numéro du fichier #}
+      <input type="hidden" name="other_{{ n }}"><input type="hidden" name="othername_{{ n }}"><input type="hidden" name="othercover_{{ n }}">
+      <div class="linked" hidden><i class="dot ready"></i><span>Lié à <b></b></span>
+        <button type="button" class="secondary small" data-unlink>Annuler</button></div>
+      <label class="field linked-number" hidden>Numéro dans cette série (vide = sans numéro)
+        <input type="number" min="0" name="othernum_{{ n }}" value="{{ a.parsed.number if a.parsed.number is not none else '' }}" disabled></label>
+      <details class="elsewhere"><summary>Chercher ce tome ailleurs</summary>
+        <p class="muted" style="margin:6px 0 0">Pour un tome publié dans une autre série (Free Comic Book Day, Annual…).</p>
+        <div class="search"><input type="search" aria-label="Série où chercher ce tome" placeholder="ex. Free Comic Book Day 2015">
+          <button type="button" class="secondary" data-find>Chercher</button></div>
+        <div class="results"></div>
+      </details>
     </li>
   {% endfor %}
   </ul>
@@ -38,4 +50,38 @@
     <button>Valider cette série</button>
   </div>
 </form>
+<script>
+// « Chercher ce tome ailleurs » : éditions puis tomes chargés dans la page, les autres choix du formulaire restent.
+const base = "/review/{{ key }}/find";
+async function load(li, url) {
+  const box = li.querySelector(".results");
+  box.textContent = "Recherche…";
+  try { const r = await fetch(url); box.innerHTML = r.ok ? await r.text() : "Comic Vine ne répond pas."; }
+  catch { box.textContent = "Serveur injoignable."; }
+}
+function link(li, d) {
+  const n = li.dataset.n, field = name => li.querySelector(`[name=${name}_${n}]`);
+  field("other").value = d ? d.issue : ""; field("othername").value = d ? d.title : ""; field("othercover").value = d ? d.cover : "";
+  field("othernum").disabled = !d;
+  li.querySelector(".linked").hidden = li.querySelector(".linked-number").hidden = !d;
+  if (d) li.querySelector(".linked b").textContent = d.name;
+  const own = li.querySelector("select, [name^=number_]");      // choix dans la série : ignoré tant que le tome est lié ailleurs
+  if (own) own.disabled = !!d;
+  const img = li.querySelector("img.cv");
+  if (img && d) { img.style.visibility = d.cover ? "visible" : "hidden"; if (d.cover) img.src = "/cover/cv?url=" + encodeURIComponent(d.cover); }
+  if (img && !d && own) own.dispatchEvent(new Event("change"));
+  li.querySelector(".elsewhere").open = false;
+}
+document.addEventListener("click", e => {
+  const li = e.target.closest("li[data-n]"), b = e.target.closest("button");
+  if (!li || !b) return;
+  if (b.matches("[data-find]")) load(li, base + "?q=" + encodeURIComponent(li.querySelector(".elsewhere input").value));
+  else if (b.dataset.volume) load(li, base + "/" + b.dataset.volume + "?name=" + encodeURIComponent(b.dataset.name));
+  else if (b.dataset.issue) link(li, b.dataset);
+  else if (b.matches("[data-unlink]")) link(li, null);
+});
+document.addEventListener("keydown", e => {    // Entrée dans la recherche : chercher, pas valider toute la série
+  if (e.key === "Enter" && e.target.closest(".elsewhere")) { e.preventDefault(); e.target.closest(".elsewhere").querySelector("[data-find]").click(); }
+});
+</script>
 {% endblock %}

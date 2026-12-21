@@ -1,0 +1,17 @@
+{# Morceau de l'écran des tomes : éditions puis tomes d'une autre série, chargés sans quitter la page. #}
+{% if error %}<p class="err">{{ error }}</p>
+{% elif issues is defined %}
+<p class="muted" style="margin:0 0 8px">{{ volume_name }} : choisis le tome.</p>
+<div class="picks">{% for iss in issues %}
+  <button type="button" class="secondary pick" data-issue="{{ iss.id }}" data-name="{{ volume_name }} n°{{ iss.number }}"
+    data-title="{{ iss.name or '' }}" data-cover="{{ iss.cover_url or '' }}">
+    {% if iss.cover_url %}<img class="cover" src="/cover/cv?url={{ iss.cover_url|urlencode }}" alt="" loading="lazy">{% endif %}
+    <span>n°{{ iss.number }}{% if iss.name %} – {{ iss.name }}{% endif %}</span></button>
+{% else %}<p class="muted">Aucun tome dans cette édition.</p>{% endfor %}</div>
+{% else %}
+<div class="picks">{% for v in volumes %}
+  <button type="button" class="secondary pick" data-volume="{{ v.id }}" data-name="{{ v.name }}">
+    {% if v.cover_url %}<img class="cover" src="/cover/cv?url={{ v.cover_url|urlencode }}" alt="" loading="lazy">{% endif %}
+    <span><b>{{ v.name }}</b><br><span class="count">{{ v.start_year or "?" }} · {{ v.publisher or "?" }} · {{ v.count }} tome{{ 's' if v.count > 1 }}</span></span></button>
+{% else %}<p class="muted">Aucune édition à ce nom. Essaie un nom plus court.</p>{% endfor %}</div>
+{% endif %}
