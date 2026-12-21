@@ -117,6 +117,7 @@ def test_gcd_info_is_written_as_comicinfo(tmp_path, make_cbz):
     assert root.findtext("Number") == "1"                                           # numéro du tome, pas celui de la GCD
     assert root.findtext("Series") == "Batman Metal" and root.findtext("GTIN") == "9791026813781"
 
+
 def test_issue_linked_elsewhere_gets_the_file_number_in_comicinfo(make_cbz, tmp_path):
     import xml.etree.ElementTree as ET
     def other_series_tagger(cbz, issue_id, api_key):     # ComicTagger : numéro et nombre de tomes de l'AUTRE série
