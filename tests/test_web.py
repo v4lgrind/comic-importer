@@ -193,6 +193,8 @@ class CheckedCV(CV):
     def __init__(self, key): self.key = key
     def check_key(self):
         from comic_import.comicvine import ComicVineError
+        from comic_import.comicvine import ComicVineRateLimited
+        if self.key == "BUSY": raise ComicVineRateLimited("Limite de requêtes Comic Vine atteinte")
         if self.key != "GOOD": raise ComicVineError("Clé Comic Vine refusée")
 
 
@@ -210,3 +212,14 @@ def test_without_key_every_page_asks_for_it_then_works(tmp_path):
     assert r.url.path == "/" and "DC New 52" in r.text
     assert s.key_file.read_text() == "GOOD" and s.api_key == "GOOD" and s.cv.key == "GOOD"
     assert client.get("/setup").url.path == "/"          # clé en place : plus de page de réglage
+    client.post("/setup", data={"key": "OTHER"})
+    assert s.api_key == "GOOD" and s.key_file.read_text() == "GOOD"   # ni remplacée ni réécrite
+
+
+def test_setup_rejects_blank_key_and_accepts_a_rate_limited_one(tmp_path):
+    client, _, _ = make(tmp_path)
+    s = client.app.state.comic.s
+    s.cv, s.api_key, s.cv_factory, s.key_file = None, "", CheckedCV, tmp_path / "key"
+    assert "Colle ta clé" in client.post("/setup", data={"key": "   "}).text
+    client.post("/setup", data={"key": "BUSY"})          # quota atteint = clé reconnue par Comic Vine
+    assert s.key_file.read_text() == "BUSY" and s.api_key == "BUSY"

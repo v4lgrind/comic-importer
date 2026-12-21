@@ -7,7 +7,7 @@ services:
     environment:
       PUID: ${PUID:-1000}                             # user that owns the library and ./data (`id -u`)
       PGID: ${PGID:-1000}                             # its group (`id -g`)
-      COMICVINE_API_KEY: ${COMICVINE_API_KEY:?set COMICVINE_API_KEY in .env}
+      COMICVINE_API_KEY: ${COMICVINE_API_KEY:-}            # empty: the app asks for it
       COMIC_IMPORT_SOURCES: /sources
       COMIC_IMPORT_LIBRARY: /library
       KAVITA_URL: ${KAVITA_URL:-}

@@ -215,7 +215,11 @@ def create_app(settings: Settings) -> FastAPI:
 
     @app.post("/setup", response_class=HTMLResponse)
     def setup_save(request: Request, key: str = Form("")):
+        if settings.cv is not None:      # clé déjà en place (variable d'environnement prioritaire)
+            return back("/")
         key = key.strip()
+        if not key:
+            return page(request, "setup.html", error="Colle ta clé Comic Vine.")
         cv = settings.cv_factory(key)
         try:
             cv.check_key()

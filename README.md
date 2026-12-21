@@ -46,7 +46,7 @@ Open `http://<server>:8095`.
 
 | Variable | Required | Meaning |
 |---|---|---|
-| `COMICVINE_API_KEY` | yes | [Comic Vine API key](https://comicvine.gamespot.com/api/) (free account) |
+| `COMICVINE_API_KEY` | no | [Comic Vine API key](https://comicvine.gamespot.com/api/) (free account). Empty: the web UI asks for it once and keeps it in `data/.config/comic-import/comicvine-key` (delete that file to enter another one) |
 | `SOURCES_DIR` | yes | Host folder of your downloads, one sub-folder per pack (mounted read-only) |
 | `LIBRARY_DIR` | yes | Host folder of the Kavita comics library |
 | `KAVITA_URL`, `KAVITA_API_KEY`, `KAVITA_LIBRARY_ID` | no | Rescan this Kavita library after each import |
