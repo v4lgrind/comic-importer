@@ -99,6 +99,11 @@
   .match .info b { font:700 1.05rem/1.2 var(--font-label); }
   .match .info .btn { align-self:flex-start; margin-top:8px; }
   .pair { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:10px; }
+  [hidden] { display:none !important; }   /* sinon un display:flex de classe l'emporte sur hidden */
+  .elsewhere { margin-top:10px; } .elsewhere .search { margin:8px 0; }
+  .picks { display:grid; grid-template-columns:repeat(auto-fill, minmax(110px, 1fr)); gap:8px; }
+  .pick { flex-direction:column; align-items:stretch; justify-content:flex-start; text-align:left; padding:8px; font-size:.9rem; }
+  .linked { display:flex; align-items:center; gap:8px; margin:10px 0 0; } .linked span { flex:1; min-width:0; }
 
   /* éditions Comic Vine */
   .volumes { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:12px; margin-bottom:16px; }

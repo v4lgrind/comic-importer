@@ -116,3 +116,18 @@ def test_gcd_info_is_written_as_comicinfo(tmp_path, make_cbz):
     assert [e.tag for e in root] == ["Title", "Series", "Number", "GTIN"]          # ordre du schéma
     assert root.findtext("Number") == "1"                                           # numéro du tome, pas celui de la GCD
     assert root.findtext("Series") == "Batman Metal" and root.findtext("GTIN") == "9791026813781"
+
+
+def test_issue_linked_elsewhere_gets_the_file_number_in_comicinfo(make_cbz, tmp_path):
+    import xml.etree.ElementTree as ET
+    def other_series_tagger(cbz, issue_id, api_key):     # ComicTagger : numéro et nombre de tomes de l'AUTRE série
+        from comic_import.tagging import write_comicinfo
+        write_comicinfo(cbz, {"Series": "Free Comic Book Day 2015", "Number": "1", "Count": "1", "Title": "FCBD"})
+    linked = Job(make_cbz(tmp_path, 1, name="a.cbz"), "Secret Wars", 0, "FCBD", 99, elsewhere=True)
+    unnumbered = Job(make_cbz(tmp_path, 1, name="b.cbz"), "Secret Wars", None, "Bonus", 98, elsewhere=True)
+    normal = Job(make_cbz(tmp_path, 1, name="c.cbz"), "Secret Wars", 1, None, 97)
+    rs = run_batch([linked, unnumbered, normal], tmp_path / "lib", tmp_path / "work", tmp_path / "j.jsonl", "KEY",
+                   tagger=other_series_tagger)
+    info = [ET.fromstring(zipfile.ZipFile(r.target).read("ComicInfo.xml")) for r in rs]
+    assert [(i.findtext("Series"), i.findtext("Number"), i.findtext("Count")) for i in info] == [
+        ("Secret Wars", "0", None), ("Secret Wars", None, None), ("Secret Wars", "1", "1")]   # tome normal : rien ne change

@@ -13,7 +13,7 @@ import re
 import shutil
 import threading
 import time
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,13 +27,13 @@ from starlette.concurrency import run_in_threadpool
 
 from ..autoplan import first_file_cover, gcd_edition, split_tagged
 from ..batch import Batch
-from ..comicvine import ComicVineError, ComicVineRateLimited
+from ..comicvine import ComicVineError, ComicVineRateLimited, Issue
 from ..config import CV_KEY_FILE, JOURNAL, LIBRARY_DIR, SOURCES_DIR, WORK_DIR, save_cv_key
 from ..covers import CoverStore
 from ..grouping import Group, group_by_series, merge, normalize
 from ..matching import associate
 from ..naming import sanitize
-from ..pipeline import Result, gcd_jobs, jobs_from, run_batch
+from ..pipeline import Job, Result, gcd_jobs, jobs_from, run_batch
 from ..servers import Scanner, trigger_scans
 from ..sources import find_sources
 
@@ -439,6 +439,26 @@ def create_app(settings: Settings) -> FastAPI:
         return page(request, "issues.html", key=key, group=group, vol=vol, issues=issues, rows=rows,
                     kept=len(group.files) - len(assignments), series=vol.name if vol else group.name)
 
+    # --- un tome pris dans une autre série (ex. #0 Free Comic Book Day) : morceaux de l'écran des tomes ---
+
+    @app.get("/review/{key}/find", response_class=HTMLResponse)
+    def find_volumes(request: Request, key: int, q: str = ""):
+        group_of(key)
+        try:
+            volumes = settings.cv.search_volumes(q) if q.strip() else []
+        except ComicVineError as e:
+            return page(request, "_find.html", error=str(e))
+        return page(request, "_find.html", volumes=volumes)
+
+    @app.get("/review/{key}/find/{volume_id}", response_class=HTMLResponse)
+    def find_issues(request: Request, key: int, volume_id: int, name: str = ""):
+        group_of(key)
+        try:
+            issues = settings.cv.issues(volume_id)
+        except ComicVineError as e:
+            return page(request, "_find.html", error=str(e))
+        return page(request, "_find.html", issues=issues, volume_name=name)
+
     @app.post("/review/{key}/issues")
     async def review_validate(request: Request, key: int):
         group = group_of(key)
@@ -448,16 +468,31 @@ def create_app(settings: Settings) -> FastAPI:
             raise HTTPException(400, "Nom de série vide.")
         vol, issues, assignments = assignments_for(group, str(form.get("volume", "0")))
         by_id = {i.id: i for i in issues}
+        elsewhere: list[Job] = []        # tomes liés à une autre série Comic Vine (ex. #0 Free Comic Book Day)
         for n, a in enumerate(assignments):
-            if vol:
+            if other := str(form.get(f"other_{n}", "")).strip():
+                # numéro du fichier (modifiable) : un « #1 » d'une autre série n'écrase pas le T01 de celle-ci
+                number = str(form.get(f"othernum_{n}", "")).strip()
+                if not other.isdecimal() or number and not number.isdecimal():
+                    raise HTTPException(400, "Tome lié invalide.")
+                title = str(form.get(f"othername_{n}", "")).strip() or a.parsed.title
+                elsewhere.append(Job(a.src, series, int(number) if number else None, title, int(other), elsewhere=True))
+                a.issue = Issue(int(other), "", title, str(form.get(f"othercover_{n}", "")) or None)  # couverture du bilan
+            elif vol:
                 a.issue = by_id.get(_volume_id(str(form.get(f"issue_{n}", ""))))
             else:
                 number = str(form.get(f"number_{n}", "")).strip()
                 a.parsed = dataclasses.replace(a.parsed, number=int(number) if number.isdigit() else None)
+        linked = {j.src for j in elsewhere}
+        rest = [a for a in assignments if a.src not in linked]
         if vol and vol.source == "gcd":
-            jobs, edition = gcd_jobs(assignments, series, settings.gcd), gcd_edition(vol)
+            jobs, edition = gcd_jobs(rest, series, settings.gcd), gcd_edition(vol)
         else:
-            jobs, edition = jobs_from(assignments, series), f"{vol.name} ({vol.start_year})" if vol else "sans Comic Vine"
+            jobs, edition = jobs_from(rest, series), f"{vol.name} ({vol.start_year})" if vol else "sans Comic Vine"
+        taken = Counter(j.number for j in jobs + elsewhere if j.number is not None)
+        if clash := sorted({j.number for j in elsewhere if j.number is not None and taken[j.number] > 1}):
+            raise HTTPException(400, f"Le numéro T{clash[0]:02d} est déjà pris dans la série : change le numéro du tome lié.")
+        jobs = sorted(jobs + elsewhere, key=lambda j: group.files.index(j.src))
         state.batch.validate(key, series, jobs, edition, first_file_cover(group, assignments, vol))
         return after_review()
 

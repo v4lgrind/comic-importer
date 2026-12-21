@@ -36,14 +36,24 @@ def write_minimal_comicinfo(cbz: Path, series: str, number: int | None, title: s
     write_comicinfo(cbz, {"Series": series, "Number": None if number is None else str(number), "Title": title})
 
 
-def set_series(cbz: Path, series: str) -> None:
+def set_fields(cbz: Path, fields: dict[str, str | None]) -> None:
+    """Remplace des champs du ComicInfo.xml déjà présent ; None retire le champ."""
     with zipfile.ZipFile(cbz) as z:
         root = ET.fromstring(z.read(COMICINFO))
-    node = root.find("Series")
-    if node is None:
-        node = ET.SubElement(root, "Series")
-    node.text = series
+    for name, value in fields.items():
+        node = root.find(name)
+        if value is None:
+            if node is not None:
+                root.remove(node)
+            continue
+        if node is None:
+            node = ET.SubElement(root, name)
+        node.text = value
     _replace_comicinfo(cbz, ET.tostring(root, encoding="utf-8", xml_declaration=True))
+
+
+def set_series(cbz: Path, series: str) -> None:
+    set_fields(cbz, {"Series": series})
 
 
 def _replace_comicinfo(cbz: Path, xml: bytes) -> None:

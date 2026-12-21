@@ -322,3 +322,73 @@ def test_state_from_another_version_is_ignored(tmp_path):
     s.state_file.write_bytes(pickle.dumps({"v": 0, "job": "import_all", "lang": "vf"}))
     state = _restart(client).app.state.comic
     assert state.job is None and state.lang == "vo" and state.task is None
+
+
+def test_find_an_issue_in_another_series_without_leaving_the_page(tmp_path):
+    client, _ = _ready_for_review(tmp_path)
+    assert "Chercher ce tome ailleurs" in client.get("/review/0/issues", params={"volume": "7"}).text
+    r = client.get("/review/0/find", params={"q": "Batman"})              # morceau de page : éditions
+    assert 'data-volume="6"' in r.text and "<html" not in r.text
+    r = client.get("/review/0/find/6", params={"name": "Batman"})        # morceau de page : tomes
+    assert 'data-issue="601"' in r.text and 'data-name="Batman n°1"' in r.text and "6-1.jpg" in r.text
+    assert "Aucune édition" in client.get("/review/0/find", params={"q": "Inconnu"}).text
+
+
+def test_comicvine_error_is_shown_in_the_search_box(tmp_path):
+    from comic_import.comicvine import ComicVineError
+    client, _ = _ready_for_review(tmp_path)
+    def down(*a): raise ComicVineError("Comic Vine injoignable")
+    client.app.state.comic.s.cv.search_volumes = down
+    client.app.state.comic.s.cv.issues = down
+    assert "Comic Vine injoignable" in client.get("/review/0/find", params={"q": "x"}).text
+    assert "Comic Vine injoignable" in client.get("/review/0/find/6").text
+
+
+def test_issue_linked_elsewhere_keeps_the_file_number_and_takes_the_other_metadata(tmp_path):
+    client, seen = _ready_for_review(tmp_path)
+    r = client.post("/review/0/issues", data={"volume": "7", "series": "Aquaman", "issue_0": "702",
+                                              "other_0": "601", "othername_0": "Free Comic Book Day", "othernum_0": "0",
+                                              "othercover_0": "https://comicvine.gamespot.com/a/6-1.jpg"})
+    assert "Vérifier avant l'import" in r.text and "6-1.jpg" in r.text        # couverture du tome lié dans le bilan
+    client.post("/import")
+    aquaman = [j for j in seen["jobs"] if j.series == "Aquaman"]
+    assert [(j.number, j.issue_id, j.title) for j in aquaman] == [(0, 601, "Free Comic Book Day")]
+
+
+def test_issue_linked_elsewhere_also_works_without_an_edition_and_with_no_number(tmp_path):
+    client, seen = _ready_for_review(tmp_path)
+    client.post("/review/0/issues", data={"volume": "0", "series": "Aquaman", "number_0": "5",
+                                          "other_0": "601", "othername_0": "", "othernum_0": ""})
+    client.post("/import")
+    job = next(j for j in seen["jobs"] if j.series == "Aquaman")
+    assert (job.number, job.issue_id) == (None, 601)
+
+
+def test_invalid_linked_issue_is_refused(tmp_path):
+    client, _ = _ready_for_review(tmp_path)
+    r = client.post("/review/0/issues", data={"volume": "7", "series": "Aquaman", "other_0": "abc"})
+    assert r.status_code == 400
+
+
+def test_linked_issue_mixed_with_the_series_own_issues(tmp_path):
+    client, seen = _ready_for_review(tmp_path)
+    client.post("/review/1/issues", data={"volume": "6", "series": "Batman", "issue_0": "601", "issue_1": "602",
+                                          "other_0": "990", "othername_0": "FCBD", "othernum_0": "0"})
+    client.post("/import")
+    assert [(j.src.name[:10], j.number, j.issue_id, j.elsewhere) for j in seen["jobs"] if j.series == "Batman"] == [
+        ("Batman 001", 0, 990, True), ("Batman 002", 2, 602, False)]
+
+
+def test_linked_issue_cannot_take_a_number_already_used_in_the_series(tmp_path):
+    client, _ = _ready_for_review(tmp_path)
+    r = client.post("/review/1/issues", data={"volume": "6", "series": "Batman", "issue_1": "602",
+                                              "other_0": "990", "othernum_0": "2"})
+    assert r.status_code == 400 and "T02" in r.text
+
+
+def test_search_results_are_escaped(tmp_path):
+    from comic_import.comicvine import Volume
+    client, _ = _ready_for_review(tmp_path)
+    client.app.state.comic.s.cv.search_volumes = lambda q: [Volume(9, '"><script>alert(1)</script>', "2015", "X", 1)]
+    r = client.get("/review/0/find", params={"q": "x"})
+    assert "<script>alert" not in r.text and "&lt;script&gt;" in r.text
