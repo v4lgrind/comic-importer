@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block body %}
 <h1>{{ group.label }}</h1>
-<div class="panel" style="display:grid;grid-template-columns:84px 1fr;gap:14px;align-items:start">
+<div class="panel" style="display:grid;grid-template-columns:clamp(84px, 25vw, 150px) 1fr;gap:14px;align-items:start">
   <figure><img class="cover" src="{{ file_cover(key, group, 0) }}" alt="Pochette de ton fichier" loading="lazy"><figcaption>Ton fichier</figcaption></figure>
   <div style="min-width:0">
     <p style="margin:0"><b>{{ group.files|length }} fichier{{ 's' if group.files|length > 1 }}</b>{% if kept %}, dont {{ kept }} déjà

@@ -93,7 +93,7 @@
   figcaption { margin-top:4px; font:500 .8rem/1.25 var(--font-label); color:var(--muted); overflow-wrap:anywhere; }
   figcaption b { color:var(--ink); font-weight:700; }
   .nocv { display:flex; align-items:center; justify-content:center; text-align:center; padding:4px; font:600 .72rem var(--font-label); color:var(--muted); }
-  .match { display:grid; grid-template-columns:14px 68px 68px 1fr; gap:12px; align-items:start; padding:12px 14px; }
+  .match { display:grid; grid-template-columns:14px repeat(2, clamp(68px, 18vw, 130px)) 1fr; gap:12px; align-items:start; padding:12px 14px; }
   .match .dot { margin-top:4px; }
   .match .info { display:flex; flex-direction:column; gap:2px; min-width:0; overflow-wrap:anywhere; }
   .match .info b { font:700 1.05rem/1.2 var(--font-label); }
