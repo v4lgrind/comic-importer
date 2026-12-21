@@ -368,3 +368,27 @@ def test_invalid_linked_issue_is_refused(tmp_path):
     client, _ = _ready_for_review(tmp_path)
     r = client.post("/review/0/issues", data={"volume": "7", "series": "Aquaman", "other_0": "abc"})
     assert r.status_code == 400
+
+
+def test_linked_issue_mixed_with_the_series_own_issues(tmp_path):
+    client, seen = _ready_for_review(tmp_path)
+    client.post("/review/1/issues", data={"volume": "6", "series": "Batman", "issue_0": "601", "issue_1": "602",
+                                          "other_0": "990", "othername_0": "FCBD", "othernum_0": "0"})
+    client.post("/import")
+    assert [(j.src.name[:10], j.number, j.issue_id, j.elsewhere) for j in seen["jobs"] if j.series == "Batman"] == [
+        ("Batman 001", 0, 990, True), ("Batman 002", 2, 602, False)]
+
+
+def test_linked_issue_cannot_take_a_number_already_used_in_the_series(tmp_path):
+    client, _ = _ready_for_review(tmp_path)
+    r = client.post("/review/1/issues", data={"volume": "6", "series": "Batman", "issue_1": "602",
+                                              "other_0": "990", "othernum_0": "2"})
+    assert r.status_code == 400 and "T02" in r.text
+
+
+def test_search_results_are_escaped(tmp_path):
+    from comic_import.comicvine import Volume
+    client, _ = _ready_for_review(tmp_path)
+    client.app.state.comic.s.cv.search_volumes = lambda q: [Volume(9, '"><script>alert(1)</script>', "2015", "X", 1)]
+    r = client.get("/review/0/find", params={"q": "x"})
+    assert "<script>alert" not in r.text and "&lt;script&gt;" in r.text

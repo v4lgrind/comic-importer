@@ -11,7 +11,7 @@ from .convert import to_cbz
 from .matching import Assignment, issue_int
 from .naming import target_path
 from .sources import record_import
-from .tagging import RateLimited, set_series, tag_with_comictagger, write_comicinfo, write_minimal_comicinfo
+from .tagging import RateLimited, set_fields, set_series, tag_with_comictagger, write_comicinfo, write_minimal_comicinfo
 
 # Après l'attente propre à ComicTagger (~20 min), on patiente encore avant de réessayer le même tome :
 # la limite Comic Vine porte sur une heure glissante.
@@ -28,6 +28,7 @@ class Job:
     issue_id: int | None
     keep_info: bool = False   # déjà tagué depuis Comic Vine : garder son ComicInfo.xml
     info: tuple = ()          # champs ComicInfo déjà connus (Grand Comics Database), écrits tels quels
+    elsewhere: bool = False   # tome pris dans une autre série Comic Vine : son numéro est celui du fichier
 
 
 @dataclass(frozen=True)
@@ -74,7 +75,11 @@ def _import_one(job: Job, target: Path, workdir: Path, api_key: str, tagger) -> 
             set_series(cbz, job.series)
         elif job.issue_id is not None:
             tagger(cbz, job.issue_id, api_key)
-            set_series(cbz, job.series)
+            if job.elsewhere:     # numéro et nombre de tomes de l'autre série : Kavita mélangerait les tomes
+                set_fields(cbz, {"Series": job.series, "Number": None if job.number is None else str(job.number),
+                                 "Count": None})
+            else:
+                set_series(cbz, job.series)
         elif job.info:
             write_comicinfo(cbz, {**dict(job.info), "Series": job.series,
                                   "Number": None if job.number is None else str(job.number)})

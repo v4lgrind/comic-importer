@@ -31,11 +31,13 @@
       <label class="field">Numéro du tome (vide = one-shot)<input type="number" name="number_{{ n }}" value="{{ a.parsed.number if a.parsed.number is not none else '' }}"></label>
       {% endif %}
       {# tome pris dans une autre série Comic Vine (ex. #0 Free Comic Book Day) : rangé dans celle-ci, avec le numéro du fichier #}
-      <input type="hidden" name="other_{{ n }}"><input type="hidden" name="othername_{{ n }}"><input type="hidden" name="othercover_{{ n }}">
+      {# autocomplete="off" : après F5, Firefox garderait un lien que la page n'affiche plus #}
+      <input type="hidden" name="other_{{ n }}" autocomplete="off"><input type="hidden" name="othername_{{ n }}" autocomplete="off">
+      <input type="hidden" name="othercover_{{ n }}" autocomplete="off">
       <div class="linked" hidden><i class="dot ready"></i><span>Lié à <b></b></span>
         <button type="button" class="secondary small" data-unlink>Annuler</button></div>
       <label class="field linked-number" hidden>Numéro dans cette série (vide = sans numéro)
-        <input type="number" min="0" name="othernum_{{ n }}" value="{{ a.parsed.number if a.parsed.number is not none else '' }}" disabled></label>
+        <input type="number" min="0" name="othernum_{{ n }}" autocomplete="off" value="{{ a.parsed.number if a.parsed.number is not none else '' }}" disabled></label>
       <details class="elsewhere"><summary>Chercher ce tome ailleurs</summary>
         <p class="muted" style="margin:6px 0 0">Pour un tome publié dans une autre série (Free Comic Book Day, Annual…).</p>
         <div class="search"><input type="search" aria-label="Série où chercher ce tome" placeholder="ex. Free Comic Book Day 2015">
@@ -54,10 +56,12 @@
 // « Chercher ce tome ailleurs » : éditions puis tomes chargés dans la page, les autres choix du formulaire restent.
 const base = "/review/{{ key }}/find";
 async function load(li, url) {
-  const box = li.querySelector(".results");
+  const box = li.querySelector(".results"), turn = li.dataset.turn = (+li.dataset.turn || 0) + 1;
   box.textContent = "Recherche…";
-  try { const r = await fetch(url); box.innerHTML = r.ok ? await r.text() : "Comic Vine ne répond pas."; }
-  catch { box.textContent = "Serveur injoignable."; }
+  let html;
+  try { const r = await fetch(url); html = r.ok ? await r.text() : `<p class="err">Erreur du serveur (HTTP ${r.status}).</p>`; }
+  catch { html = '<p class="err">Serveur injoignable.</p>'; }
+  if (+li.dataset.turn === turn) box.innerHTML = html;      // une réponse plus ancienne n'écrase pas la dernière
 }
 function link(li, d) {
   const n = li.dataset.n, field = name => li.querySelector(`[name=${name}_${n}]`);

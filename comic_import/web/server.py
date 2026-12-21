@@ -13,7 +13,7 @@ import re
 import shutil
 import threading
 import time
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -473,10 +473,10 @@ def create_app(settings: Settings) -> FastAPI:
             if other := str(form.get(f"other_{n}", "")).strip():
                 # numéro du fichier (modifiable) : un « #1 » d'une autre série n'écrase pas le T01 de celle-ci
                 number = str(form.get(f"othernum_{n}", "")).strip()
-                if not other.isdigit() or number and not number.isdigit():
+                if not other.isdecimal() or number and not number.isdecimal():
                     raise HTTPException(400, "Tome lié invalide.")
                 title = str(form.get(f"othername_{n}", "")).strip() or a.parsed.title
-                elsewhere.append(Job(a.src, series, int(number) if number else None, title, int(other)))
+                elsewhere.append(Job(a.src, series, int(number) if number else None, title, int(other), elsewhere=True))
                 a.issue = Issue(int(other), "", title, str(form.get(f"othercover_{n}", "")) or None)  # couverture du bilan
             elif vol:
                 a.issue = by_id.get(_volume_id(str(form.get(f"issue_{n}", ""))))
@@ -489,6 +489,9 @@ def create_app(settings: Settings) -> FastAPI:
             jobs, edition = gcd_jobs(rest, series, settings.gcd), gcd_edition(vol)
         else:
             jobs, edition = jobs_from(rest, series), f"{vol.name} ({vol.start_year})" if vol else "sans Comic Vine"
+        taken = Counter(j.number for j in jobs + elsewhere if j.number is not None)
+        if clash := sorted({j.number for j in elsewhere if j.number is not None and taken[j.number] > 1}):
+            raise HTTPException(400, f"Le numéro T{clash[0]:02d} est déjà pris dans la série : change le numéro du tome lié.")
         jobs = sorted(jobs + elsewhere, key=lambda j: group.files.index(j.src))
         state.batch.validate(key, series, jobs, edition, first_file_cover(group, assignments, vol))
         return after_review()
