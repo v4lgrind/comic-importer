@@ -50,7 +50,7 @@ Open `http://<server>:8095`. To update: `docker compose pull && docker compose u
 | Variable | Required | Meaning |
 |---|---|---|
 | `COMICVINE_API_KEY` | no | [Comic Vine API key](https://comicvine.gamespot.com/api/) (free account). Empty: the web UI asks for it once and keeps it in `data/.config/comic-import/comicvine-key` (delete that file to enter another one) |
-| `SOURCES_DIR` | yes | Host folder of your downloads, one sub-folder per pack (mounted read-only) |
+| `SOURCES_DIR` | yes | Host folder of your downloads: one sub-folder per pack, loose files at its root (mounted read-only) |
 | `LIBRARY_DIR` | yes | Host folder of the Kavita comics library |
 | `KAVITA_URL`, `KAVITA_API_KEY`, `KAVITA_LIBRARY_ID` | no | Rescan this Kavita library after each import |
 | `PUID`, `PGID` | no | User and group the app runs as, owner of the library (`id -u` / `id -g`, default `1000`) |
@@ -71,7 +71,7 @@ The dump has no cover images, so the review page compares titles, years and issu
 
 ## How an import goes
 
-1. **Dossiers**: pick a pack folder.
+1. **Dossiers**: pick a pack folder, or « Fichiers à la racine » for the loose files.
 2. **Séries**: tick the series to import; merge lines that belong to the same series; choose the pack
    language (VO / VF).
 3. **Chercher les correspondances**: editions are matched in the background.
@@ -89,7 +89,7 @@ issues already handled are not redone. Delete that file to start from a clean sl
 python3 -m venv .venv
 .venv/bin/pip install -e '.[web,dev]'
 .venv/bin/pytest                       # the one test that calls Comic Vine runs with: -m network
-COMICVINE_API_KEY=… COMIC_IMPORT_SOURCES=… COMIC_IMPORT_LIBRARY=… .venv/bin/comic-import-web
+COMICVINE_API_KEY=… .venv/bin/comic-import-web    # reads /sources, writes /library
 docker build -t ghcr.io/v4lgrind/comic-importer:latest .   # the image used by docker-compose.yml, built locally
 ```
 

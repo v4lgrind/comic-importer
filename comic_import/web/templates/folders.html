@@ -4,10 +4,10 @@
 <p class="lead muted">Les dossiers de téléchargement, du plus récent au plus ancien. Rien n'y est jamais modifié : les fichiers sont copiés.</p>
 {% if state.busy %}<p class="panel"><i class="dot pick"></i> Une tâche est en cours : <a href="/progress">voir l'avancement</a>.</p>{% endif %}
 <ul class="slot" style="border-top:1px solid var(--line);border-radius:4px">
-{% for f, date in folders %}
+{% for value, label, date in folders %}
   <li><form method="post" action="/open" class="row">
-    <input type="hidden" name="folder" value="{{ f.name }}">
-    <span class="name">{{ f.name }}<br><span class="count">{{ date }}</span></span>
+    <input type="hidden" name="folder" value="{{ value }}">
+    <span class="name">{{ label }}<br><span class="count">{{ date }}</span></span>
     <button class="secondary small" {% if state.busy %}disabled{% endif %}>Choisir ce dossier</button>
   </form></li>
 {% else %}

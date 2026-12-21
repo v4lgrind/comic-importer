@@ -10,10 +10,10 @@ def _path(var: str, default: Path | str) -> Path:
     return Path(os.environ.get(var) or default)
 
 
-# dossier des téléchargements (un sous-dossier par pack), lu sans jamais être modifié
-SOURCES_DIR = _path("COMIC_IMPORT_SOURCES", "/sources")
+# volumes du conteneur : téléchargements (packs en sous-dossiers ou fichiers à la racine), lus sans jamais être modifiés
+SOURCES_DIR = Path("/sources")
 # bibliothèque de comics lue par Kavita : <Série>/<Série> - T<NN> - <Titre>.cbz
-LIBRARY_DIR = _path("COMIC_IMPORT_LIBRARY", "/library")
+LIBRARY_DIR = Path("/library")
 EXTENSIONS = frozenset({".cbz", ".cbr", ".cb7", ".pdf"})
 # 7zz : dans le PATH de l'image Docker ; .tools/7zz pour lancer les tests hors conteneur
 SEVEN_ZIP = PROJECT_DIR / ".tools" / "7zz"

@@ -28,7 +28,7 @@ from starlette.concurrency import run_in_threadpool
 from ..autoplan import first_file_cover, gcd_edition, split_tagged
 from ..batch import Batch
 from ..comicvine import ComicVineError, ComicVineRateLimited, Issue
-from ..config import CV_KEY_FILE, JOURNAL, LIBRARY_DIR, SOURCES_DIR, WORK_DIR, save_cv_key
+from ..config import CV_KEY_FILE, EXTENSIONS, JOURNAL, LIBRARY_DIR, SOURCES_DIR, WORK_DIR, save_cv_key
 from ..covers import CoverStore
 from ..grouping import Group, group_by_series, merge, normalize
 from ..matching import associate
@@ -206,7 +206,8 @@ class State:
 
     def scan(self, task: Task) -> None:
         task.log.append(f"Analyse de {self.source.name}…")
-        sources = find_sources([self.source], self.s.journal)
+        # la racine des téléchargements : ses seuls fichiers, les sous-dossiers sont des packs à part
+        sources = find_sources([self.source], self.s.journal, recursive=self.source != self.s.sources_root.resolve())
         self.groups = group_by_series([f.path for f in sources if not f.imported])
         self.done_groups = group_by_series([f.path for f in sources if f.imported])
         task.log.append(f"{len(sources)} fichiers, {len(self.groups)} séries à importer.")
@@ -257,12 +258,17 @@ def _jpeg(img) -> Response:
     return Response(buf.getvalue(), media_type="image/jpeg", headers={"Cache-Control": "max-age=86400"})
 
 
-def _folders(root: Path) -> list[Path]:
+def _folders(root: Path) -> list[tuple[str, str, Path]]:
+    """(valeur envoyée à /open, libellé, chemin) : les packs, plus « . » s'il y a des fichiers à la racine."""
     try:
-        dirs = [p for p in root.iterdir() if p.is_dir() and not p.name.startswith(".")]
+        entries = [p for p in root.iterdir() if not p.name.startswith(".")]
     except OSError:
         return []
-    return sorted(dirs, key=lambda p: p.stat().st_mtime, reverse=True)
+    dirs = sorted((p for p in entries if p.is_dir()), key=lambda p: p.stat().st_mtime, reverse=True)
+    folders = [(p.name, p.name, p) for p in dirs]
+    if any(p.is_file() and p.suffix.lower() in EXTENSIONS for p in entries):
+        folders.insert(0, (".", "Fichiers à la racine", root))
+    return folders
 
 
 def create_app(settings: Settings) -> FastAPI:
@@ -315,13 +321,15 @@ def create_app(settings: Settings) -> FastAPI:
 
     @app.get("/", response_class=HTMLResponse)
     def folders(request: Request):
-        folders = [(f, time.strftime("%d/%m/%Y", time.localtime(f.stat().st_mtime))) for f in _folders(settings.sources_root)]
+        folders = [(value, label, time.strftime("%d/%m/%Y", time.localtime(p.stat().st_mtime)))
+                   for value, label, p in _folders(settings.sources_root)]
         return page(request, "folders.html", folders=folders)
 
     @app.post("/open")
     def open_folder(folder: str = Form(...)):
-        path = (settings.sources_root / folder).resolve()
-        if path.parent != settings.sources_root.resolve() or not path.is_dir():
+        root = settings.sources_root.resolve()
+        path = (root / folder).resolve()
+        if path != root and path.parent != root or not path.is_dir():
             raise HTTPException(400, "Dossier inconnu.")
         state.source, state.batch, state.results, state.scans = path, None, [], []
         state.run("Analyse du dossier", state.scan)

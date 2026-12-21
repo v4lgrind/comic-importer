@@ -27,13 +27,13 @@ def _imported_keys(journal: Path) -> set[tuple[str, int]]:
     return keys
 
 
-def find_sources(dirs: Iterable[Path], journal: Path) -> list[SourceFile]:
+def find_sources(dirs: Iterable[Path], journal: Path, recursive: bool = True) -> list[SourceFile]:
     done = _imported_keys(journal)
     found = []
     for d in dirs:
         if not d.is_dir():
             continue
-        for p in d.rglob("*"):
+        for p in (d.rglob("*") if recursive else d.iterdir()):
             if p.is_file() and p.suffix.lower() in EXTENSIONS:
                 p = p.absolute()
                 size = p.stat().st_size
