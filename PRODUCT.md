@@ -51,9 +51,10 @@ les séries, et gère les packs mal nommés (préfixes d'ordre de lecture, RAR d
   (règle permanente, choix de l'utilisateur).
 - Comportement actuel (pas une règle confirmée) : un tome déjà présent dans la bibliothèque est ignoré,
   jamais écrasé.
-- Vocabulaire de l'interface : « Chercher les correspondances », « Langue du pack » (VO / VF), « Vérifier avant l'import », « à choisir à
-  la main », « Correspondance Comic Vine », « Ton fichier » / « Comic Vine », « déjà identifiée (tags du
-  fichier) ». Interface en français, tutoiement.
+- Vocabulaire de l'interface (français) : « Chercher les correspondances », « Langue du pack » (VO / VF),
+  « Vérifier avant l'import », « à choisir à la main », « Correspondance Comic Vine », « Ton fichier » /
+  « Comic Vine », « déjà identifiée (tags du fichier) ». Interface bilingue anglais/français (langue du
+  navigateur, bascule manuelle dans la barre du haut), tutoiement en français.
 
 ## Evidence on Hand
 

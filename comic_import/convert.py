@@ -6,6 +6,7 @@ import zipfile
 from pathlib import Path
 
 from .config import SEVEN_ZIP
+from .i18n import tr
 
 IMAGE_RE = re.compile(r"\.(jpe?g|png|webp|gif|avif|jxl)$", re.IGNORECASE)
 
@@ -18,7 +19,7 @@ def _run(cmd: list[str], what: str) -> str:
     try:
         return subprocess.run(cmd, check=True, capture_output=True, text=True).stdout
     except (subprocess.CalledProcessError, OSError) as e:
-        raise ConversionError(f"échec {what}") from e
+        raise ConversionError(tr("convert.failed", what=what)) from e
 
 
 def _count_images(names) -> int:
@@ -38,11 +39,11 @@ def _check(out: Path, expected: int) -> None:
             bad = z.testzip()
             got = _count_images(z.namelist())
     except zipfile.BadZipFile as e:
-        raise ConversionError("archive .cbz invalide") from e
+        raise ConversionError(tr("convert.bad_cbz")) from e
     if bad is not None:
-        raise ConversionError(f"archive .cbz corrompue ({bad})")
+        raise ConversionError(tr("convert.corrupt_cbz", bad=bad))
     if got == 0 or got != expected:
-        raise ConversionError(f"nombre de pages incohérent ({got} au lieu de {expected})")
+        raise ConversionError(tr("convert.page_count", got=got, expected=expected))
 
 
 def to_cbz(src: Path, workdir: Path, seven_zip: Path = SEVEN_ZIP) -> Path:
@@ -56,7 +57,7 @@ def to_cbz(src: Path, workdir: Path, seven_zip: Path = SEVEN_ZIP) -> Path:
             with zipfile.ZipFile(src) as z:
                 expected = _count_images(z.namelist())
         except (zipfile.BadZipFile, OSError) as e:
-            raise ConversionError("archive .cbz illisible") from e
+            raise ConversionError(tr("convert.unreadable_cbz")) from e
         shutil.copyfile(src, out)
         _check(out, expected)
         return out
@@ -64,17 +65,17 @@ def to_cbz(src: Path, workdir: Path, seven_zip: Path = SEVEN_ZIP) -> Path:
     extract = Path(tempfile.mkdtemp(dir=workdir))
     try:
         if ext in (".cbr", ".cb7", ".cbz"):
-            listing = _run([str(seven_zip), "l", "-slt", str(src)], "lecture de l'archive")
+            listing = _run([str(seven_zip), "l", "-slt", str(src)], tr("convert.read_archive"))
             names = [l[7:] for l in listing.splitlines() if l.startswith("Path = ")][1:]
             expected = _count_images(names)
-            _run([str(seven_zip), "x", "-y", "-bso0", "-bsp0", f"-o{extract}", str(src)], "extraction de l'archive")
+            _run([str(seven_zip), "x", "-y", "-bso0", "-bsp0", f"-o{extract}", str(src)], tr("convert.extract_archive"))
         elif ext == ".pdf":
-            info = _run(["pdfinfo", str(src)], "lecture du PDF")
+            info = _run(["pdfinfo", str(src)], tr("convert.read_pdf"))
             m = re.search(r"^Pages:\s+(\d+)", info, re.MULTILINE)
             expected = int(m.group(1)) if m else 0
-            _run(["pdfimages", "-all", str(src), str(extract / "page")], "extraction des images du PDF")
+            _run(["pdfimages", "-all", str(src), str(extract / "page")], tr("convert.extract_pdf"))
         else:
-            raise ConversionError(f"format non géré : {ext}")
+            raise ConversionError(tr("convert.unsupported_format", ext=ext))
         _zip_dir(extract, out)
     finally:
         shutil.rmtree(extract, ignore_errors=True)

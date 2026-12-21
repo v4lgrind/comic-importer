@@ -1,26 +1,26 @@
 {% extends "base.html" %}
 {% block body %}
-{% set t = state.task %}
-{% if t and t.finished and state.results %}
-<h1>Import terminé</h1>
+{% set task = state.task %}
+{% if task and task.finished and state.results %}
+<h1>{{ t("progress.finished") }}</h1>
 <div class="panel">
-  <p class="legend" style="margin:0 0 8px;color:var(--ink)"><span><i class="dot ready"></i><b>{{ counts.imported }} importé{{ 's' if counts.imported > 1 }}</b></span>
-    <span><i class="dot tags"></i>{{ counts.skipped }} déjà dans la bibliothèque</span>
-    <span><i class="dot error"></i>{{ counts.error }} erreur{{ 's' if counts.error > 1 }}</span></p>
-  {% if state.scans %}<p class="muted">{{ state.scans|join(' · ') }}</p>{% endif %}
+  <p class="legend" style="margin:0 0 8px;color:var(--ink)"><span><i class="dot ready"></i><b>{{ tn("progress.imported", counts.imported) }}</b></span>
+    <span><i class="dot tags"></i>{{ tn("progress.skipped", counts.skipped) }}</span>
+    <span><i class="dot error"></i>{{ tn("progress.error", counts.error) }}</span></p>
+  {% if state.scans %}<p class="muted">{% for scan in state.scans %}{{ scan_text(scan) }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
   {% if counts.skipped or counts.error %}<table>{% for r in state.results if r.status != 'imported' %}
-    <tr><td>{{ r.job.src.name }}</td><td class="{{ 'warn' if r.status == 'skipped' else 'err' }}">{{ status_fr[r.status] }} : {{ r.message }}</td></tr>
+    <tr><td>{{ r.job.src.name }}</td><td class="{{ 'warn' if r.status == 'skipped' else 'err' }}">{{ t("progress.result_line", status=t("status." ~ r.status), message=result_text(r)) }}</td></tr>
   {% endfor %}</table>{% endif %}
 </div>
-<p><a class="btn" href="/">Importer un autre dossier</a></p>
-<details><summary class="muted">Journal détaillé</summary>
-<div class="panel" style="margin-top:8px"><pre class="log">{% for line in t.log|reverse %}{{ line }}
+<p><a class="btn" href="/">{{ t("progress.another") }}</a></p>
+<details><summary class="muted">{{ t("progress.details") }}</summary>
+<div class="panel" style="margin-top:8px"><pre class="log">{% for line in task.log|reverse %}{{ line }}
 {% endfor %}</pre></div></details>
-{% elif t %}
+{% elif task %}
 {% include "_task.html" %}
-{% if t.finished %}<p><a class="btn" href="/">Retour aux dossiers</a></p>{% endif %}
+{% if task.finished %}<p><a class="btn" href="/">{{ t("task.back_folders") }}</a></p>{% endif %}
 {% else %}
-<h1>Aucun import en cours</h1>
-<p><a class="btn" href="/">Choisir un dossier</a></p>
+<h1>{{ t("progress.none") }}</h1>
+<p><a class="btn" href="/">{{ t("progress.choose_folder") }}</a></p>
 {% endif %}
 {% endblock %}

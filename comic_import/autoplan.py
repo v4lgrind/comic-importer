@@ -14,14 +14,40 @@ from typing import NamedTuple
 
 from .comicvine import Volume
 from .grouping import Group, existing_tag, normalize
+from .i18n import translate
 from .matching import associate
 from .parsing import parse_filename
 from .pipeline import Job, gcd_jobs, jobs_from
 
 
+class Edition(NamedTuple):
+    kind: str                    # "tags" (entièrement taguée), "cv", "gcd" ou "none"
+    name: str | None = None
+    year: str | None = None
+    publisher: str | None = None
+    from_tags: bool = False      # édition Comic Vine déduite des tags du fichier (sans année)
+
+    @property
+    def via_tags(self) -> bool:
+        return self.kind == "tags" or self.from_tags
+
+
+def edition_label(lang: str, edition: Edition) -> str:
+    """Texte de l'édition retenue, traduit à l'affichage (la langue peut changer entre-temps)."""
+    if edition.kind == "tags":
+        return translate(lang, "edition.tagged")
+    if edition.kind == "none":
+        return translate(lang, "edition.no_cv")
+    if edition.kind == "gcd":
+        return f"{edition.name} ({edition.year or '?'}, {edition.publisher}) · GCD"
+    if edition.year:
+        return f"{edition.name} ({edition.year})"
+    return translate(lang, "edition.from_tags", name=edition.name)
+
+
 class Plan(NamedTuple):
     jobs: list[Job]
-    edition: str                 # correspondance retenue, pour l'écran de vérification
+    edition: Edition             # correspondance retenue, pour l'écran de vérification
     cover_url: str | None = None  # couverture Comic Vine (1er tome associé, sinon l'édition)
 
 
@@ -69,8 +95,8 @@ def pick_volume(volumes: list[Volume], name: str, year: str | None,
     return exact[0] if len(exact) == 1 else None
 
 
-def gcd_edition(volume: Volume) -> str:
-    return f"{volume.name} ({volume.start_year or '?'}, {volume.publisher}) · GCD"
+def gcd_edition(volume: Volume) -> Edition:
+    return Edition("gcd", volume.name, volume.start_year, volume.publisher)
 
 
 def pick_gcd_series(volumes: list[Volume], name: str, year: str | None, min_count: int | None) -> Volume | None:
@@ -105,7 +131,7 @@ def auto_plan(group: Group, cv, publisher: str | None = None, gcd=None) -> Plan 
     `gcd` fourni = pack en VF : la Grand Comics Database remplace la recherche Comic Vine."""
     kept, rest = split_tagged(group.files, group.name)
     if not rest:
-        return Plan(kept, "déjà identifiée (tags du fichier)")
+        return Plan(kept, Edition("tags"))
     tagged_ids = [t.issue_id for t in map(existing_tag, group.files) if t and t.issue_id]
     if gcd is not None and not tagged_ids:
         return _gcd_plan(group, kept, rest, gcd)
@@ -120,5 +146,5 @@ def auto_plan(group: Group, cv, publisher: str | None = None, gcd=None) -> Plan 
     assignments = associate(rest, cv.issues(volume.id))
     if any(a.issue is None for a in assignments):
         return None
-    edition = f"{volume.name} ({volume.start_year})" if volume.start_year else f"{volume.name} (d'après les tags du fichier)"
+    edition = Edition("cv", volume.name, volume.start_year, volume.publisher, from_tags=not volume.start_year)
     return Plan(kept + jobs_from(assignments, group.name), edition, first_file_cover(group, assignments, volume))

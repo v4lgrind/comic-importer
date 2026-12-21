@@ -25,7 +25,8 @@ ComicImporter groups the files of a pack by series, finds the matching edition, 
 writes `ComicInfo.xml`, files each issue as `Series/Series - T01 - Title.cbz`, then asks Kavita to rescan.
 
 Built for packs of hundreds of series (think "all of DC's New 52"), used from a phone over the local
-network. The interface is in French. Screenshots show a fictional demo pack.
+network. The interface is available in English and French: it follows your browser language, and a
+switch in the top bar changes it (kept in a cookie). Screenshots show a fictional demo pack.
 
 ## What it does
 
@@ -91,13 +92,13 @@ The dump has no cover images, so the review page compares titles, years and issu
 
 ## How an import goes
 
-1. **Dossiers**: pick a pack folder, or « Fichiers à la racine » for the loose files.
-2. **Séries**: tick the series to import; merge lines that belong to the same series; choose the pack
+1. **Folders**: pick a pack folder, or “Files at the root” for the loose files.
+2. **Series**: tick the series to import; merge lines that belong to the same series; choose the pack
    language (VO / VF).
-3. **Chercher les correspondances**: editions are matched in the background.
-4. **Vérifier avant l'import**: every series with its covers; the ones that need you are flagged.
+3. **Find matches**: editions are matched in the background.
+4. **Review before importing**: every series with its covers; the ones that need you are flagged.
    For those, search an edition, paste a Comic Vine address, import without metadata, or skip.
-5. **Importer**: issues are converted, tagged, filed, and Kavita rescans.
+5. **Import**: issues are converted, tagged, filed, and Kavita rescans.
 
 Everything survives a restart of the container: the pack, your choices and the progress are kept in
 `data/.local/state/comic-import/state.pickle`. An import or a search cut by a restart starts again on its own;

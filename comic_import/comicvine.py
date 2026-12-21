@@ -7,6 +7,8 @@ from pathlib import Path
 
 import httpx
 
+from .i18n import tr
+
 BASE_URL = "https://comicvine.gamespot.com/api"
 USER_AGENT = "comic-import/1.0 (homelab)"
 _PAGE = 100
@@ -87,23 +89,23 @@ class ComicVine:
             r = self._client.get(path, params={"api_key": self._key, "format": "json", **params},
                                  headers={"User-Agent": USER_AGENT})
         except httpx.HTTPError as e:
-            raise ComicVineError("Comic Vine injoignable (délai dépassé ou réseau)") from e
+            raise ComicVineError(tr("cv.unreachable")) from e
         if r.status_code == 401:
-            raise ComicVineError("Clé Comic Vine refusée")
+            raise ComicVineError(tr("cv.key_refused"))
         if r.status_code in (420, 429):
-            raise ComicVineRateLimited("Limite de requêtes Comic Vine atteinte, réessayez dans une heure")
+            raise ComicVineRateLimited(tr("cv.rate_limited"))
         if r.status_code != 200:
-            raise ComicVineError(f"Comic Vine indisponible (HTTP {r.status_code})")
+            raise ComicVineError(tr("cv.unavailable", status=r.status_code))
         try:
             data = r.json()
         except ValueError as e:
-            raise ComicVineError("Réponse Comic Vine illisible") from e
+            raise ComicVineError(tr("cv.bad_response")) from e
         if data.get("status_code") == 100:
-            raise ComicVineError("Clé Comic Vine refusée")
+            raise ComicVineError(tr("cv.key_refused"))
         if data.get("status_code") == 107:
-            raise ComicVineRateLimited("Limite de requêtes Comic Vine atteinte, réessayez dans une heure")
+            raise ComicVineRateLimited(tr("cv.rate_limited"))
         if data.get("status_code") != 1:
-            raise ComicVineError(f"Erreur Comic Vine : {data.get('error', 'inconnue')}")
+            raise ComicVineError(tr("cv.error", error=data.get("error", tr("cv.unknown_error"))))
         self._cache[cache_key] = {"t": self._now(), "data": data}
         self._save()
         return data

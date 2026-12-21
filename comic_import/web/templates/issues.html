@@ -2,65 +2,66 @@
 {% block body %}
 <h1>{{ group.label }}</h1>
 {% set gcd = vol and vol.source == 'gcd' %}
-<p class="lead muted">{% if vol %}Édition : <b style="color:var(--ink)">{{ vol.name }}</b> ({{ vol.start_year or "?" }}{% if gcd %}, {{ vol.publisher }}{% endif %}, {{ vol.count }} tomes{% if gcd %}, Grand Comics Database{% endif %}).
-  {% if gcd %}Vérifie que chaque fichier correspond au bon tome (numéro et titre) : la GCD n'a pas les couvertures.
-  {% else %}Vérifie que chaque fichier correspond au bon tome : ton fichier à gauche, Comic Vine à droite.{% endif %}
-  {% else %}Sans base : indique le numéro de chaque tome.{% endif %}
-  {% if kept %}{{ kept }} fichier{{ 's' if kept > 1 }} déjà identifié{{ 's' if kept > 1 }} par leurs tags {{ 'sont gardés' if kept > 1 else 'est gardé' }} tel{{ 's' if kept > 1 }} quel{{ 's' if kept > 1 }}.{% endif %}</p>
+<p class="lead muted">{% if vol %}{{ t("issues.edition") }} <b style="color:var(--ink)">{{ vol.name }}</b> ({{ vol.start_year or "?" }}{% if gcd %}, {{ vol.publisher }}{% endif %}, {{ tn("issues.issue_count", vol.count) }}{% if gcd %}, {{ t("review.gcd_name") }}{% endif %}).
+  {% if gcd %}{{ t("issues.verify_gcd") }}
+  {% else %}{{ t("issues.verify_cv") }}{% endif %}
+  {% else %}{{ t("issues.no_db") }}{% endif %}
+  {% if kept %}{{ tn("issues.kept_tags", kept) }}{% endif %}</p>
 <form method="post" action="/review/{{ key }}/issues">
   <input type="hidden" name="volume" value="{{ vol.ref if vol else 0 }}">
-  <div class="panel"><label class="field">Nom de la série (dossier et fichiers)<input type="text" name="series" value="{{ series }}"></label></div>
+  <div class="panel"><label class="field">{{ t("issues.series_name") }}<input type="text" name="series" value="{{ series }}"></label></div>
   <ul class="slot" style="border-top:1px solid var(--line);border-radius:4px">
   {% for n, i, a in rows %}
     <li style="padding:14px" data-n="{{ n }}">
       <div class="pair">
-        <figure><img class="cover" src="{{ file_cover(key, group, i) }}" alt="Pochette de ton fichier" loading="lazy">
-          <figcaption><b>Ton fichier</b><br>{{ a.src.name }}</figcaption></figure>
+        <figure><img class="cover" src="{{ file_cover(key, group, i) }}" alt="{{ t('review.cover_alt') }}" loading="lazy">
+          <figcaption><b>{{ t("issues.your_file") }}</b><br>{{ a.src.name }}</figcaption></figure>
         {% if vol %}<figure><img class="cover cv" src="{{ '/cover/cv?url=' ~ (a.issue.cover_url|urlencode) if a.issue and a.issue.cover_url else '' }}"
-          alt="Couverture Comic Vine du tome choisi" loading="lazy" {% if not (a.issue and a.issue.cover_url) %}style="visibility:hidden"{% endif %}>
-          <figcaption><b>{{ 'GCD' if gcd else 'Comic Vine' }}</b><br>{{ 'pas de couverture' if gcd else 'tome choisi ci-dessous' }}</figcaption></figure>{% endif %}
+          alt="{{ t('issues.cv_cover_alt') }}" loading="lazy" {% if not (a.issue and a.issue.cover_url) %}style="visibility:hidden"{% endif %}>
+          <figcaption><b>{{ 'GCD' if gcd else 'Comic Vine' }}</b><br>{{ t('issues.nocv') if gcd else t('issues.cv_chosen') }}</figcaption></figure>{% endif %}
       </div>
       {% if vol %}
-      <select name="issue_{{ n }}" aria-label="Tome {{ 'GCD' if gcd else 'Comic Vine' }} pour {{ a.src.name }}" onchange="const o=this.selectedOptions[0], img=this.closest('li').querySelector('img.cv');
+      <select name="issue_{{ n }}" aria-label="{{ t('issues.select_aria', db=('GCD' if gcd else 'Comic Vine'), name=a.src.name) }}" onchange="const o=this.selectedOptions[0], img=this.closest('li').querySelector('img.cv');
         img.style.visibility = o.dataset.cover ? 'visible' : 'hidden'; if (o.dataset.cover) img.src='/cover/cv?url='+encodeURIComponent(o.dataset.cover)">
-        <option value="">Sans métadonnées (ne pas associer)</option>
+        <option value="">{{ t("issues.no_metadata_option") }}</option>
         {% for iss in issues %}<option value="{{ iss.id }}" data-cover="{{ iss.cover_url or '' }}" {% if a.issue and a.issue.id == iss.id %}selected{% endif %}>
-          n°{{ iss.number }}{% if iss.name %} – {{ iss.name }}{% endif %}</option>{% endfor %}
+          {{ t("issues.issue_prefix") }}{{ iss.number }}{% if iss.name %} – {{ iss.name }}{% endif %}</option>{% endfor %}
       </select>
       {% else %}
-      <label class="field">Numéro du tome (vide = one-shot)<input type="number" name="number_{{ n }}" value="{{ a.parsed.number if a.parsed.number is not none else '' }}"></label>
+      <label class="field">{{ t("issues.number_label") }}<input type="number" name="number_{{ n }}" value="{{ a.parsed.number if a.parsed.number is not none else '' }}"></label>
       {% endif %}
       {# tome pris dans une autre série Comic Vine (ex. #0 Free Comic Book Day) : rangé dans celle-ci, avec le numéro du fichier #}
       {# autocomplete="off" : après F5, Firefox garderait un lien que la page n'affiche plus #}
       <input type="hidden" name="other_{{ n }}" autocomplete="off"><input type="hidden" name="othername_{{ n }}" autocomplete="off">
       <input type="hidden" name="othercover_{{ n }}" autocomplete="off">
-      <div class="linked" hidden><i class="dot ready"></i><span>Lié à <b></b></span>
-        <button type="button" class="secondary small" data-unlink>Annuler</button></div>
-      <label class="field linked-number" hidden>Numéro dans cette série (vide = sans numéro)
+      <div class="linked" hidden><i class="dot ready"></i><span>{{ t("issues.linked_to") }} <b></b></span>
+        <button type="button" class="secondary small" data-unlink>{{ t("issues.cancel") }}</button></div>
+      <label class="field linked-number" hidden>{{ t("issues.linked_number") }}
         <input type="number" min="0" name="othernum_{{ n }}" autocomplete="off" value="{{ a.parsed.number if a.parsed.number is not none else '' }}" disabled></label>
-      <details class="elsewhere"><summary>Chercher ce tome ailleurs</summary>
-        <p class="muted" style="margin:6px 0 0">Pour un tome publié dans une autre série (Free Comic Book Day, Annual…).</p>
-        <div class="search"><input type="search" aria-label="Série où chercher ce tome" placeholder="ex. Free Comic Book Day 2015">
-          <button type="button" class="secondary" data-find>Chercher</button></div>
+      <details class="elsewhere"><summary>{{ t("issues.find_elsewhere") }}</summary>
+        <p class="muted" style="margin:6px 0 0">{{ t("issues.find_elsewhere_lead") }}</p>
+        <div class="search"><input type="search" aria-label="{{ t('issues.find_aria') }}" placeholder="{{ t('issues.find_placeholder') }}">
+          <button type="button" class="secondary" data-find>{{ t("issues.search") }}</button></div>
         <div class="results"></div>
       </details>
     </li>
   {% endfor %}
   </ul>
   <div class="actions sticky">
-    <a class="btn secondary" href="/review/{{ key }}">Changer d'édition</a>
-    <button>Valider cette série</button>
+    <a class="btn secondary" href="/review/{{ key }}">{{ t("issues.change_edition") }}</a>
+    <button>{{ t("issues.validate") }}</button>
   </div>
 </form>
 <script>
 // « Chercher ce tome ailleurs » : éditions puis tomes chargés dans la page, les autres choix du formulaire restent.
 const base = "/review/{{ key }}/find";
+const text = {{ {"searching": t("issues.js_searching"), "http": t("issues.js_server_error"), "down": t("issues.js_unreachable")}|tojson }};
 async function load(li, url) {
   const box = li.querySelector(".results"), turn = li.dataset.turn = (+li.dataset.turn || 0) + 1;
-  box.textContent = "Recherche…";
+  box.textContent = text.searching;
   let html;
-  try { const r = await fetch(url); html = r.ok ? await r.text() : `<p class="err">Erreur du serveur (HTTP ${r.status}).</p>`; }
-  catch { html = '<p class="err">Serveur injoignable.</p>'; }
+  try { const r = await fetch(url); html = r.ok ? await r.text() : `<p class="err">${text.http.replace("{status}", r.status)}</p>`; }
+  catch { html = `<p class="err">${text.down}</p>`; }
   if (+li.dataset.turn === turn) box.innerHTML = html;      // une réponse plus ancienne n'écrase pas la dernière
 }
 function link(li, d) {
