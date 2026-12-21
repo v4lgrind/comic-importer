@@ -76,6 +76,10 @@ The dump has no cover images, so the review page compares titles, years and issu
    For those, search an edition, paste a Comic Vine address, import without metadata, or skip.
 5. **Importer**: issues are converted, tagged, filed, and Kavita rescans.
 
+Everything survives a restart of the container: the pack, your choices and the progress are kept in
+`data/.local/state/comic-import/state.pickle`. An import or a search cut by a restart starts again on its own;
+issues already handled are not redone. Delete that file to start from a clean slate.
+
 ## Development
 
 ```sh

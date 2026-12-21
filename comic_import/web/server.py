@@ -10,6 +10,7 @@ import mimetypes
 import os
 import pickle
 import re
+import shutil
 import threading
 import time
 from collections import deque
@@ -22,6 +23,7 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.concurrency import run_in_threadpool
 
 from ..autoplan import first_file_cover, gcd_edition, split_tagged
 from ..batch import Batch
@@ -115,21 +117,33 @@ class State:
         self._save_lock = threading.Lock()
 
     _SAVED = ("source", "groups", "done_groups", "batch", "task", "results", "scans", "lang", "job")
+    VERSION = 1   # à augmenter quand Batch, Group, Job, Result ou Task changent : l'ancien état sera ignoré
 
     def save(self) -> None:
+        """Accessoire : un échec (disque plein, droits) est signalé dans les logs, jamais remonté."""
         path = self.s.state_file
         if path is None:
             return
         with self._save_lock:
-            try:
-                data = pickle.dumps({k: getattr(self, k) for k in self._SAVED})
-            except RuntimeError as e:    # lot modifié pendant la copie par l'autre thread : la sauvegarde suivante suffira
-                print(f"état non enregistré : {e}")
+            for _ in range(3):           # RuntimeError : lot modifié par l'autre thread pendant la copie
+                try:
+                    data = pickle.dumps({"v": self.VERSION, **{k: getattr(self, k) for k in self._SAVED}})
+                    break
+                except RuntimeError:
+                    continue
+            else:
+                print("état non enregistré : lot modifié pendant la copie")
                 return
-            path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_suffix(".tmp")
-            tmp.write_bytes(data)
-            os.replace(tmp, path)
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                tmp = path.with_suffix(".tmp")
+                with tmp.open("wb") as f:
+                    f.write(data)
+                    f.flush()
+                    os.fsync(f.fileno())  # coupure de courant : jamais de fichier d'état tronqué
+                os.replace(tmp, path)
+            except OSError as e:
+                print(f"état non enregistré : {e}")
 
     def load(self) -> None:
         path = self.s.state_file
@@ -137,8 +151,11 @@ class State:
             return
         try:
             data = pickle.loads(path.read_bytes())   # fichier écrit par l'app elle-même, dans son dossier data
-        except Exception as e:           # format d'une ancienne version : on repart d'un état vide
+        except Exception as e:           # fichier abîmé : on repart d'un état vide
             print(f"état précédent illisible, ignoré : {e}")
+            return
+        if not isinstance(data, dict) or data.get("v") != self.VERSION:
+            print("état d'une autre version, ignoré")
             return
         for k in self._SAVED:
             if k in data:
@@ -261,9 +278,11 @@ def create_app(settings: Settings) -> FastAPI:
     async def need_key(request: Request, call_next):
         if settings.cv is None and not request.url.path.startswith(("/setup", "/static/")):
             return back("/setup")
+        if request.method == "POST" and state.busy and request.url.path != "/setup":
+            return back("/progress")     # rien ne change pendant une tâche : l'état enregistré reste cohérent
         response = await call_next(request)
         if request.method == "POST":     # tout choix de l'utilisateur est gardé sur disque
-            state.save()
+            await run_in_threadpool(state.save)
         return response
 
     @app.get("/setup", response_class=HTMLResponse)
@@ -474,6 +493,7 @@ def main() -> None:
     from ..servers import default_scanners
 
     key = read_cv_key()
+    shutil.rmtree(WORK_DIR, ignore_errors=True)   # tome à moitié converti par un arrêt pendant l'import
     dump = latest_dump(GCD_DIR)
     def comicvine(k: str) -> ComicVine:
         return ComicVine(k, cache_file=CV_CACHE)

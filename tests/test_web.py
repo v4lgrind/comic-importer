@@ -292,3 +292,33 @@ def test_unreadable_state_is_ignored(tmp_path):
     s.state_file = tmp_path / "state.pickle"
     s.state_file.write_bytes(b"not a pickle")
     assert "DC New 52" in _restart(client).get("/").text
+
+
+def test_actions_are_refused_while_a_task_runs(tmp_path):
+    client, seen = _ready_for_review(tmp_path)
+    state = client.app.state.comic
+    batch = state.batch
+    state.task = Task("Import dans la bibliothèque")                 # tâche en cours
+    for url, data in [("/open", {"folder": "DC New 52"}), ("/series", {"action": "prepare", "picked": ["0"]}),
+                      ("/review/0/skip", {}), ("/import", {})]:
+        assert client.post(url, data=data).url.path == "/progress"
+    assert state.batch is batch and not batch.skipped and "jobs" not in seen
+
+
+def test_state_file_errors_never_block_the_app(tmp_path):
+    client, seen, _ = make(tmp_path)
+    (tmp_path / "ro").write_text("")                                 # un fichier à la place du dossier : écriture impossible
+    client.app.state.comic.s.state_file = tmp_path / "ro" / "state.pickle"
+    client.post("/open", data={"folder": "DC New 52"})
+    client.post("/series", data={"action": "prepare", "picked": ["1"]})
+    assert "Import terminé" in client.post("/import").text and len(seen["jobs"]) == 2
+
+
+def test_state_from_another_version_is_ignored(tmp_path):
+    import pickle
+    client, _, _ = make(tmp_path)
+    s = client.app.state.comic.s
+    s.state_file = tmp_path / "state.pickle"
+    s.state_file.write_bytes(pickle.dumps({"v": 0, "job": "import_all", "lang": "vf"}))
+    state = _restart(client).app.state.comic
+    assert state.job is None and state.lang == "vo" and state.task is None
