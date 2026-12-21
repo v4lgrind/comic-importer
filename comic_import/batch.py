@@ -25,6 +25,10 @@ class Batch:
         self.review: list[int] = []              # séries que la préparation n'a pas su faire seule
         self.skipped: set[int] = set()
 
+    def __getstate__(self) -> dict:
+        # clients Comic Vine / GCD (connexions) et sleep : remis par l'interface au rechargement
+        return {k: v for k, v in self.__dict__.items() if k not in ("cv", "gcd", "sleep")}
+
     def _plan(self, group: Group, publisher: str | None, log: Callable[[str], None]):
         for attempt in range(RATE_LIMIT_RETRIES + 1):
             try:
@@ -38,6 +42,7 @@ class Batch:
 
     def prepare(self, log: Callable[[str], None] = lambda _: None,
                 step: Callable[[int, int], None] = lambda done, total: None) -> None:
+        self.jobs, self.editions, self.covers, self.review = {}, {}, {}, []   # relançable après un redémarrage
         publisher = pack_publisher([f for g in self.groups for f in g.files])
         for key, group in enumerate(self.groups):
             plan = self._plan(group, publisher, log)

@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from comic_import.comicvine import Issue, Volume
 from comic_import.pipeline import Result
-from comic_import.web.server import Settings, create_app
+from comic_import.web.server import Settings, Task, create_app
 
 
 class CV:
@@ -187,3 +187,138 @@ def test_vo_pack_never_touches_the_gcd(tmp_path, gcd_db):
     client, _ = _ready_for_review(tmp_path)
     client.app.state.comic.s.gcd = GCD(gcd_db)
     assert "Éditions françaises" not in client.get("/review/0").text
+
+
+class CheckedCV(CV):
+    def __init__(self, key): self.key = key
+    def check_key(self):
+        from comic_import.comicvine import ComicVineError
+        from comic_import.comicvine import ComicVineRateLimited
+        if self.key == "BUSY": raise ComicVineRateLimited("Limite de requêtes Comic Vine atteinte")
+        if self.key != "GOOD": raise ComicVineError("Clé Comic Vine refusée")
+
+
+def test_without_key_every_page_asks_for_it_then_works(tmp_path):
+    client, _, _ = make(tmp_path)
+    s = client.app.state.comic.s
+    s.cv, s.api_key, s.cv_factory, s.key_file = None, "", CheckedCV, tmp_path / "conf" / "key"
+    r = client.get("/")
+    assert r.url.path == "/setup" and "comicvine.gamespot.com/api" in r.text
+    assert client.get("/static/fonts/fonts.css").status_code == 200
+    assert client.post("/open", data={"folder": "DC New 52"}).url.path == "/setup"
+    r = client.post("/setup", data={"key": "BAD"})
+    assert "refusée" in r.text and not s.key_file.exists() and s.cv is None
+    r = client.post("/setup", data={"key": " GOOD "})
+    assert r.url.path == "/" and "DC New 52" in r.text
+    assert s.key_file.read_text() == "GOOD" and s.api_key == "GOOD" and s.cv.key == "GOOD"
+    assert client.get("/setup").url.path == "/"          # clé en place : plus de page de réglage
+    client.post("/setup", data={"key": "OTHER"})
+    assert s.api_key == "GOOD" and s.key_file.read_text() == "GOOD"   # ni remplacée ni réécrite
+
+
+def test_setup_rejects_blank_key_and_accepts_a_rate_limited_one(tmp_path):
+    client, _, _ = make(tmp_path)
+    s = client.app.state.comic.s
+    s.cv, s.api_key, s.cv_factory, s.key_file = None, "", CheckedCV, tmp_path / "key"
+    assert "Colle ta clé" in client.post("/setup", data={"key": "   "}).text
+    client.post("/setup", data={"key": "BUSY"})          # quota atteint = clé reconnue par Comic Vine
+    assert s.key_file.read_text() == "BUSY" and s.api_key == "BUSY"
+
+
+def _restart(client):
+    """Nouveau serveur, mêmes réglages : comme un redémarrage du conteneur."""
+    return TestClient(create_app(client.app.state.comic.s))
+
+
+def test_choices_survive_a_restart(tmp_path):
+    client, seen = _ready_for_review(tmp_path)
+    client.app.state.comic.s.state_file = tmp_path / "state.pickle"
+    client.post("/review/0/issues", data={"volume": "7", "series": "Aquaman", "issue_0": "702"})
+    client = _restart(client)
+    r = client.get("/recap")
+    assert "à choisir à la main" not in r.text and "Aquaman (2011)" in r.text
+    client.post("/import")
+    assert [(j.series, j.issue_id) for j in seen["jobs"]] == [("Aquaman", 702), ("Batman", 601), ("Batman", 602)]
+
+
+def test_interrupted_import_resumes_on_startup_without_redoing_files(tmp_path):
+    client, seen, scans = make(tmp_path)
+    s = client.app.state.comic.s
+    s.state_file = tmp_path / "state.pickle"
+    client.post("/open", data={"folder": "DC New 52"})
+    client.post("/series", data={"action": "prepare", "picked": ["1"]})          # Batman, 2 tomes
+    state = client.app.state.comic
+    first = state.batch.all_jobs()[0]
+    # serveur arrêté pendant l'import, après le 1er tome
+    state.task, state.job = Task("Import dans la bibliothèque"), "import_all"
+    state.results = [Result(first, "imported", "importé", tmp_path / "lib" / "a.cbz")]
+    state.save()
+    r = _restart(client).get("/progress")
+    assert [j.src for j in seen["jobs"]] == [state.batch.all_jobs()[1].src]     # le 1er n'est pas refait
+    assert "Import terminé" in r.text and "2 importés" in r.text and scans == [1]
+
+
+def test_interrupted_preparation_restarts_without_duplicates(tmp_path):
+    client, _ = _ready_for_review(tmp_path)
+    s = client.app.state.comic.s
+    s.state_file = tmp_path / "state.pickle"
+    state = client.app.state.comic
+    state.task, state.job = Task("Recherche des correspondances Comic Vine"), "prepare"
+    state.save()
+    client = _restart(client)
+    assert client.app.state.comic.batch.pending_review() == [0]
+    assert "1 série à choisir à la main" in client.get("/recap").text
+
+
+def test_waits_for_the_key_before_resuming(tmp_path):
+    client, seen, _ = make(tmp_path)
+    s = client.app.state.comic.s
+    s.state_file, s.key_file, s.cv_factory = tmp_path / "state.pickle", tmp_path / "key", lambda k: CheckedCV(k)
+    client.post("/open", data={"folder": "DC New 52"})
+    client.post("/series", data={"action": "prepare", "picked": ["1"]})
+    state = client.app.state.comic
+    state.task, state.job = Task("Import dans la bibliothèque"), "import_all"
+    state.save()
+    s.cv = None
+    client = _restart(client)
+    assert "jobs" not in seen                                  # pas de reprise sans clé
+    client.post("/setup", data={"key": "GOOD"})
+    assert len(seen["jobs"]) == 2
+
+
+def test_unreadable_state_is_ignored(tmp_path):
+    client, _, _ = make(tmp_path)
+    s = client.app.state.comic.s
+    s.state_file = tmp_path / "state.pickle"
+    s.state_file.write_bytes(b"not a pickle")
+    assert "DC New 52" in _restart(client).get("/").text
+
+
+def test_actions_are_refused_while_a_task_runs(tmp_path):
+    client, seen = _ready_for_review(tmp_path)
+    state = client.app.state.comic
+    batch = state.batch
+    state.task = Task("Import dans la bibliothèque")                 # tâche en cours
+    for url, data in [("/open", {"folder": "DC New 52"}), ("/series", {"action": "prepare", "picked": ["0"]}),
+                      ("/review/0/skip", {}), ("/import", {})]:
+        assert client.post(url, data=data).url.path == "/progress"
+    assert state.batch is batch and not batch.skipped and "jobs" not in seen
+
+
+def test_state_file_errors_never_block_the_app(tmp_path):
+    client, seen, _ = make(tmp_path)
+    (tmp_path / "ro").write_text("")                                 # un fichier à la place du dossier : écriture impossible
+    client.app.state.comic.s.state_file = tmp_path / "ro" / "state.pickle"
+    client.post("/open", data={"folder": "DC New 52"})
+    client.post("/series", data={"action": "prepare", "picked": ["1"]})
+    assert "Import terminé" in client.post("/import").text and len(seen["jobs"]) == 2
+
+
+def test_state_from_another_version_is_ignored(tmp_path):
+    import pickle
+    client, _, _ = make(tmp_path)
+    s = client.app.state.comic.s
+    s.state_file = tmp_path / "state.pickle"
+    s.state_file.write_bytes(pickle.dumps({"v": 0, "job": "import_all", "lang": "vf"}))
+    state = _restart(client).app.state.comic
+    assert state.job is None and state.lang == "vo" and state.task is None

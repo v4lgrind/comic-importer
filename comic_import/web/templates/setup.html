@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Clé Comic Vine</h1>
+<p class="lead muted">Il faut une clé Comic Vine pour trouver les éditions et écrire les métadonnées. Elle est gratuite :
+  crée un compte sur Comic Vine, puis copie la clé affichée sur <a href="https://comicvine.gamespot.com/api/" target="_blank" rel="noopener">comicvine.gamespot.com/api</a>.</p>
+{% if error %}<p class="panel err" style="display:flex;gap:8px;align-items:center"><i class="dot error"></i>{{ error }}</p>{% endif %}
+<form method="post" action="/setup" class="panel">
+  <label class="field">Ta clé Comic Vine<input type="text" name="key" required autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+  <div class="actions" style="padding-bottom:0"><button>Enregistrer la clé</button></div>
+</form>
+<p class="muted">La clé est vérifiée auprès de Comic Vine, puis gardée dans le dossier <code>data</code> du serveur.</p>
+{% endblock %}

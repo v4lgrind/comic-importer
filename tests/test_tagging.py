@@ -23,7 +23,9 @@ def test_minimal_comicinfo_replaces_existing(make_cbz, tmp_path):
 @pytest.mark.network
 def test_comictagger_real(make_cbz, tmp_path):
     p = make_cbz(tmp_path, 2)
-    tag_with_comictagger(p, 862816, read_cv_key())
+    key = read_cv_key()
+    assert key, "COMICVINE_API_KEY non défini"
+    tag_with_comictagger(p, 862816, key)
     assert info(p).findtext("Title") == "Les Germes de la Destruction"
 
 def test_comictagger_rate_limit_is_detected(make_cbz, tmp_path, monkeypatch):

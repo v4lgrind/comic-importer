@@ -30,14 +30,17 @@ network. The interface is in French.
 
 ## Run it with Docker
 
+No need to clone or build: the image is published on GitHub (`ghcr.io/v4lgrind/comic-importer`).
+
 ```sh
-git clone https://github.com/v4lgrind/ComicImporter.git
-cd ComicImporter
-cp .env.example .env    # then fill it in
-docker compose up -d --build
+mkdir comic-importer && cd comic-importer
+curl -fsSLO https://raw.githubusercontent.com/v4lgrind/comic-importer/main/docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/v4lgrind/comic-importer/main/.env.example -o .env
+nano .env               # your folders, PUID/PGID; the Comic Vine key can be entered in the app instead
+docker compose up -d
 ```
 
-Open `http://<server>:8095`.
+Open `http://<server>:8095`. To update: `docker compose pull && docker compose up -d`.
 
 > **There is no login.** Keep it on your LAN or behind a VPN and never expose it to the Internet.
 > By default it only listens on `127.0.0.1`; set `BIND` in `.env` (e.g. `192.168.1.10:8095`).
@@ -46,13 +49,15 @@ Open `http://<server>:8095`.
 
 | Variable | Required | Meaning |
 |---|---|---|
-| `COMICVINE_API_KEY` | yes | [Comic Vine API key](https://comicvine.gamespot.com/api/) (free account) |
+| `COMICVINE_API_KEY` | no | [Comic Vine API key](https://comicvine.gamespot.com/api/) (free account). Empty: the web UI asks for it once and keeps it in `data/.config/comic-import/comicvine-key` (delete that file to enter another one) |
 | `SOURCES_DIR` | yes | Host folder of your downloads, one sub-folder per pack (mounted read-only) |
 | `LIBRARY_DIR` | yes | Host folder of the Kavita comics library |
 | `KAVITA_URL`, `KAVITA_API_KEY`, `KAVITA_LIBRARY_ID` | no | Rescan this Kavita library after each import |
+| `PUID`, `PGID` | no | User and group the app runs as, owner of the library (`id -u` / `id -g`, default `1000`) |
 | `BIND` | no | Address and port of the web UI (default `127.0.0.1:8095`) |
 
-The container runs as uid/gid `1000`: it needs write access to the library and to `./data`, which holds
+As in linuxserver images, the container starts as root, gives `./data` to `PUID:PGID`, then runs the app as
+that user (without supplementary groups). That user needs write access to the library. `./data` holds
 the import journal, the caches and the Grand Comics Database dump.
 
 ### French editions: the Grand Comics Database
@@ -74,6 +79,10 @@ The dump has no cover images, so the review page compares titles, years and issu
    For those, search an edition, paste a Comic Vine address, import without metadata, or skip.
 5. **Importer**: issues are converted, tagged, filed, and Kavita rescans.
 
+Everything survives a restart of the container: the pack, your choices and the progress are kept in
+`data/.local/state/comic-import/state.pickle`. An import or a search cut by a restart starts again on its own;
+issues already handled are not redone. Delete that file to start from a clean slate.
+
 ## Development
 
 ```sh
@@ -81,7 +90,13 @@ python3 -m venv .venv
 .venv/bin/pip install -e '.[web,dev]'
 .venv/bin/pytest                       # the one test that calls Comic Vine runs with: -m network
 COMICVINE_API_KEY=… COMIC_IMPORT_SOURCES=… COMIC_IMPORT_LIBRARY=… .venv/bin/comic-import-web
+docker build -t ghcr.io/v4lgrind/comic-importer:latest .   # the image used by docker-compose.yml, built locally
 ```
+
+Pull requests, pushes to `main` and `v1.2.3` tags run the tests inside the image (GitHub Actions,
+`.github/workflows/docker.yml`). Merging to `main` publishes `latest`; pushing a tag `v1.2.3` publishes `1.2.3`
+and `1.2` (keep `version` in `pyproject.toml` in step). When `Batch`, `Group`, `Job`, `Result` or `Task` change,
+bump `State.VERSION` in `web/server.py`: the state saved by the previous image is then ignored instead of misread.
 
 Tests that build `.cb7` archives need `7zz` on the `PATH` (or in `.tools/7zz`). Tagging from Comic Vine
 needs `comictagger` on the `PATH`; the Docker image has both.

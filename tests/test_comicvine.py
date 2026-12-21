@@ -103,3 +103,15 @@ def test_search_and_volume_by_id_include_cover():
     v = c.volume(52729)
     assert (v.id, v.name, v.start_year, v.count, v.cover_url) == (52729, "Penguin: Pain and Prejudice", "2011", 5,
                                                                  "https://cv/a/uploads/scale_small/p.jpg")
+
+def test_check_key_never_answered_by_the_cache(tmp_path):
+    calls = []
+    def h(req):
+        calls.append(req.url.params["api_key"])
+        ok = req.url.params["api_key"] == "GOOD"
+        return httpx.Response(200, json={"status_code": 1 if ok else 100, "error": "Invalid API Key", "results": []})
+    client = httpx.Client(transport=httpx.MockTransport(h), base_url="https://comicvine.gamespot.com/api")
+    ComicVine("GOOD", client, cache_file=tmp_path / "c.json").check_key()
+    with pytest.raises(ComicVineError, match="refusée"):
+        ComicVine("BAD", client, cache_file=tmp_path / "c.json").check_key()
+    assert calls == ["GOOD", "BAD"]
