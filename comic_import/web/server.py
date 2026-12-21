@@ -131,6 +131,9 @@ class State:
                     break
                 except RuntimeError:
                     continue
+                except Exception as e:   # objet impossible à copier : signalé, jamais bloquant
+                    print(f"état non enregistré : {e}")
+                    return
             else:
                 print("état non enregistré : lot modifié pendant la copie")
                 return
