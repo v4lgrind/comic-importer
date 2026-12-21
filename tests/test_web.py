@@ -402,3 +402,10 @@ def test_search_results_are_escaped(tmp_path):
     client.app.state.comic.s.cv.search_volumes = lambda q: [Volume(9, '"><script>alert(1)</script>', "2015", "X", 1)]
     r = client.get("/review/0/find", params={"q": "x"})
     assert "<script>alert" not in r.text and "&lt;script&gt;" in r.text
+
+
+def test_pages_link_the_favicon(tmp_path):
+    client, _, _ = make(tmp_path)
+    assert '/static/favicon.svg' in client.get("/").text
+    for icon in ("/static/favicon.svg", "/static/apple-touch-icon.png"):
+        assert client.get(icon).status_code == 200
